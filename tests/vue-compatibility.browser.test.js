@@ -101,6 +101,11 @@ async function main() {
       await page.reload();
       assert.equal(await page.evaluate(()=>KitchenAppearance.current()),theme);
     }
+    await page.goto(latest.url+'?section=dish#storage-diagnostics');
+    await page.locator('#storage-sources [data-storage-source=current]').waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-sintez-screen'),'settings');
+    const recovered=await page.evaluate(()=>KitchenStorage.load().data.recipes.find(r=>r.id==='risotto'));
+    assert.deepEqual(recovered,saved);
     assert.deepEqual(errors,[]);
     console.log('PASS PR44 → Vue → PR44 full JSON/photo, tablet, offline reload, lazy photo zoom, themes');
   }finally{await browser.close();await Promise.all([old.close(),latest.close()]);}

@@ -43,6 +43,9 @@ async function edit(page,id='dish-a') {
   await page.locator('#edit-recipe').click();
 }
 async function restore(page,id) {
+  if (await page.locator('#drafts-disclosure').isHidden() && await page.locator('#drafts-disclosure').count()) {
+    await page.locator('[data-tab="dish"]').click();
+  }
   await page.locator(`#drafts-panel [data-restore-draft="${id}"]`).click();
   assert.equal(await page.locator('#item-name').count(),1);
 }
@@ -214,6 +217,8 @@ async function test(name,fn,options={}) {
 
     await test('a damaged draft envelope is not overwritten and never damages the main database',async page=>{
       const before=await stored(page);await page.evaluate(key=>localStorage.setItem(key,'{fictional-broken-json'),DRAFT_KEY);await page.reload();
+      const draftsPanel=page.locator('#drafts-disclosure:not([open]) > summary');
+      if(await draftsPanel.isVisible())await draftsPanel.click();
       assert.match(await page.locator('#drafts-panel').innerText(),/не удалось|поврежд/i);await edit(page);await page.locator('#item-name').fill('Новый ввод');
       await page.waitForFunction(()=>document.querySelector('#draft-status')?.textContent.includes('Черновик не сохранён'));
       assert.equal(await page.evaluate(key=>localStorage.getItem(key),DRAFT_KEY),'{fictional-broken-json');assert.deepEqual(await stored(page),before);

@@ -158,4 +158,5 @@ async function main(){
     }
   }finally{await browser.close();await server.close();}
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={dataset};
+if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});

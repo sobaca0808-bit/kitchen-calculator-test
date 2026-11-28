@@ -108,7 +108,7 @@ async function addPhoto(page){
       for(const section of ['products','packaging','prep','dish']){
         await editor(page,section);
         assert.equal(await page.locator('.form-actions #save-item').count(),1);assert.equal(await page.locator('.form-actions #add-row').count(),['prep','dish'].includes(section)?1:0);
-        assert.equal(await page.locator('.form-actions #view-recipe').count(),section==='dish'?1:0);
+        assert.equal(await page.locator('.form-actions #view-recipe').count(),1,'Every editor offers a way back');
         await page.evaluate(()=>{const editor=document.querySelector('#editor'),r=editor.getBoundingClientRect();scrollTo(0,scrollY+r.top+editor.clientHeight/2-innerHeight/2);});await barAvailable(page);
         const field=section==='products'?'#gramsPerMl':section==='packaging'?'#packQuantity':section==='dish'?'#qty-dish-row-20':'#qty-prep-row-20';
         await focusClear(page,field);await barAvailable(page);
@@ -152,6 +152,7 @@ async function addPhoto(page){
       assert.equal(await page.locator('.workspace').evaluate(el=>el.inert),true);
       assert(await page.locator('.form-actions').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return s.visibility==='hidden'||s.display==='none'||r.bottom<=0||r.top>=innerHeight;}),'Disabled editor actions do not overlay the preview');
       assert.equal(await rawStored(page),main);await page.locator('#import-cancel').click();
+      const back=page.locator('#sintez-settings [data-settings-back]');if(await back.isVisible())await back.click();
       assert.equal(await page.locator('#item-name').inputValue(),'Несохранённый картофель · тест');await page.evaluate(()=>document.querySelector('#editor').scrollIntoView({block:'start'}));await barAvailable(page);
     });
     await test('backup disclosure folds after merge and retains data and photos through toggles and reload',async page=>{
@@ -165,7 +166,9 @@ async function addPhoto(page){
       assert.deepEqual(await backups(page),first);assert.equal(await rawStored(page),main);assert.equal(await page.evaluate(()=>window.__controlIDBWrites.length),writes,'Folding only changes the DOM');
       assert.deepEqual(await downloadBackup(page),portable);assert.equal(await page.locator('#toggle-import-backups').getAttribute('aria-expanded'),'true');
       await merge(page,incoming('second-dish','Ещё одно учебное блюдо'));await assertFolded(page);const second=await backups(page);assert.equal(second.length,2);assert(second.some(record=>record.id===first[0].id));
-      const after=await rawStored(page);await page.reload();await page.waitForFunction(()=>!document.querySelector('#import-backups').hidden&&!document.querySelector('#download-import-backup').disabled);await assertFolded(page);
+      const after=await rawStored(page);await page.reload();
+      if(await page.locator('#settings-backup').count())await page.locator('.sintez-settings-access').click();
+      await page.waitForFunction(()=>!document.querySelector('#import-backups').hidden&&!document.querySelector('#download-import-backup').disabled);await assertFolded(page);
       assert.equal(await rawStored(page),after);assert.deepEqual(await backups(page),second);
       await page.locator('#toggle-import-backups').click();await page.locator('#import-backup-select').selectOption(first[0].id);assert.deepEqual(await downloadBackup(page),portable);
       await page.locator('#toggle-import-backups').click();await assertFolded(page);await page.locator('#import-backups').screenshot({path:path.join(output,'backups-collapsed-mobile.png')});

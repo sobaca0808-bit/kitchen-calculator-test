@@ -30,7 +30,7 @@ function install(context){
         }
       }finally{preparing.delete(p);}
     }
-    for(const method of ['click','fill','check','selectOption','focus']){const original=prototype[method];prototype[method]=async function(...args){await ensure(this);return original.apply(this,args);};}
+    for(const method of ['click','fill','check','selectOption','focus','setInputFiles']){const original=prototype[method];prototype[method]=async function(...args){await ensure(this);return original.apply(this,args);};}
   }
   context.on('page',page);for(const p of context.pages())page(p);return context;
 }
