@@ -34,7 +34,7 @@ jobs:
         run: |
           read -r source run < preview-hosting/sintez-vue3/candidate.txt
           [[ "$source" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]]
-          for attempt in $(seq 1 30); do
+          for attempt in $(seq 1 100); do
             state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)"
             if [[ "$state" == completed ]]; then break; fi
             sleep 15
@@ -46,9 +46,9 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/source" "$SOURCE"
           mkdir "$RUNNER_TEMP/proof"
           gh run download "$run" -n vue3-integration-package -D "$RUNNER_TEMP/candidate"
-          gh run download 46048400787 -n github-pages-sintez-vue-1 -D "$RUNNER_TEMP/previous"
-          gh run download 46048400787 -n sintez-vue-proof-1 -D "$RUNNER_TEMP/receipt"
-      - name: Append only the new route and check existing HTTPS files
+          gh run download 46142214903 -n github-pages-sintez-vue3-1 -D "$RUNNER_TEMP/previous"
+          gh run download 46142214903 -n vue3-publication-proof -D "$RUNNER_TEMP/receipt"
+      - name: Refresh only the integration route and check existing HTTPS files
         run: |
           python preview-hosting/sintez-vue3/append.py "$RUNNER_TEMP/previous/artifact.tar" "$RUNNER_TEMP/receipt/publication.json" "$RUNNER_TEMP/candidate/sintez-mery-vue3.zip" "$RUNNER_TEMP/site" "$RUNNER_TEMP/proof/publication.json" "$SOURCE"
           python preview-hosting/sintez-expenses/retry_network.py "$RUNNER_TEMP/source/scripts/verify-sintez-release.py" "$RUNNER_TEMP/proof/publication.json" --phase before
@@ -70,6 +70,7 @@ jobs:
         with:
           artifact_name: github-pages-sintez-vue3-${{ github.run_attempt }}
       - name: Verify live resources and run both browser viewports
+        shell: bash
         run: |
           python preview-hosting/sintez-expenses/retry_network.py "$RUNNER_TEMP/source/scripts/verify-sintez-release.py" "$RUNNER_TEMP/proof/publication.json" --phase after | tee "$RUNNER_TEMP/proof/live.json"
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1

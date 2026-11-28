@@ -8,8 +8,8 @@ gh api "$repo/deployments?environment=github-pages&per_page=50" --jq '.[] | [.id
 while read -r id sha; do
   states="$(gh api "$repo/deployments/$id/statuses?per_page=100" --jq '.[].state')"
   if grep -Fxq success <<<"$states"; then
-    # Only the last fully verified Vue experiment is the input to this first publication.
-    test "$sha" = e55d2039621eeea47aaa4a54270e922bfe47b3c5
+    # Require the preceding verified integration deployment.
+    test "$sha" = 4a0438c48990216ac00d0a0e88ef76aeea23efcd
     exit 0
   fi
 done < "$list"

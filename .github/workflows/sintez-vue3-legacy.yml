@@ -1,8 +1,6 @@
 name: Legacy compatibility of the integrated calculator
 on:
-  push:
-    branches: [preview/browser]
-    paths: ['preview-hosting/sintez-vue3/candidate.txt', '.github/workflows/sintez-vue3-legacy.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -29,6 +27,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1
           command -v pdftotext >/dev/null || sudo apt-get install -y poppler-utils
       - name: Run the original loopback suites against the retained legacy entry
+        shell: bash
         env:
           KITCHEN_TEST_THEME: ${{ matrix.theme }}
           CHROMIUM_PATH: /usr/bin/google-chrome

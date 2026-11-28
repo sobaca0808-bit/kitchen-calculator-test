@@ -1,4 +1,4 @@
-"""Append the tested integration ZIP to the complete, verified prior Pages tree."""
+"""Replace only the previously verified integration route in the complete Pages tree."""
 import importlib.util
 import json
 from pathlib import Path
@@ -16,15 +16,22 @@ zipname = 'sintez-mery-vue3.zip'
 
 def append(previous_tar, previous_report, zip_path, site, report, source):
     previous = json.loads(previous_report.read_bytes())
-    assert previous['source_commit'] == '75452956611dc18c627a48a422fb03a12eb83127'
+    assert previous['source_commit'] == 'f86c1d537353aa134f37d29f01c3cea60d6eda2e'
     assert previous['url'] == archive_tools.URL
-    preserved = {**previous['preserved_https'], **previous['release_https']}
+    preserved = previous['preserved_https']
+    old_route = previous['release_https']
+    assert old_route and all(name.startswith(folder + '/') for name in old_route)
+    assert preserved.keys().isdisjoint(old_route)
+    before_https = {**preserved, **old_route}
     assert 'sintez-vue/sintez-mery-vue.zip' in preserved and len(preserved) == 1223
     archive_tools.restore_archive(previous_tar, site)
     before = archive_tools.tree(site)
-    assert all(before.get(name) == digest for name, digest in preserved.items())
+    assert all(before.get(name) == digest for name, digest in before_https.items())
     target = site / folder
-    target.mkdir()  # refuse to update any existing route
+    archived_route = {name: digest for name, digest in before.items() if name.startswith(folder + '/')}
+    assert archived_route == old_route, 'Unknown files in integration route'
+    shutil.rmtree(target)
+    target.mkdir()
     with ZipFile(zip_path) as package:
         version = json.loads(package.read('pwa-version.json'))
         assert version['source_commit'] == source and version['target'] == 'vue-integration'
@@ -43,9 +50,10 @@ def append(previous_tar, previous_report, zip_path, site, report, source):
                 assert archive_tools.sha(path) == version['files'][name], name
     shutil.copyfile(zip_path, target / zipname)
     added = {folder + '/' + n: h for n, h in archive_tools.tree(target).items()}
-    assert not before.keys() & added.keys()
-    assert archive_tools.tree(site) == {**before, **added}
-    report.write_text(json.dumps(dict(source_commit=source, url=previous['url'], before_https=preserved,
+    untouched = {name: digest for name, digest in before.items() if name not in old_route}
+    assert untouched.keys().isdisjoint(added)
+    assert archive_tools.tree(site) == {**untouched, **added}
+    report.write_text(json.dumps(dict(source_commit=source, url=previous['url'], before_https=before_https,
         preserved_https=preserved, release_https=added, zip_sha256=archive_tools.sha(zip_path)), indent=2))
 
 
