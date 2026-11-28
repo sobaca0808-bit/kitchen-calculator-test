@@ -23,11 +23,15 @@ def verify(reference, candidate):
             assert archive.read(name) == data, name
             if name in new['files']:
                 assert new['files'][name] == hashlib.sha256(data).hexdigest(), name
+            if name == 'js/unified-workspace.js':
+                # The integration restores the explicit diagnostics URL after the settings panel moved.
+                assert data == (Path(__file__).resolve().parents[1] / name).read_bytes()
+                continue
             if name in {'pwa-version.json', 'js/build-info.js', 'index.html', 'presentation.html',
                         'sw.js', 'manifest.webmanifest'}:
                 continue  # generated metadata, scope and cache manifest differ
             assert data.replace(b'-vue-integration-', b'-vue-experiment-') == (reference / name).read_bytes(), name
-    print(f"{len(expected)} files verified in ZIP; separate PWA and six storage names; runtime matches PR45")
+    print(f"{len(expected)} files verified in ZIP; separate PWA and six storage names; reference runtime and integration diagnostics route verified")
 
 
 if __name__ == '__main__':

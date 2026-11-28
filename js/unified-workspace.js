@@ -152,5 +152,14 @@
   else if(u.searchParams.has('mode'))select(mode);
   else home();
   globalThis.KitchenUnifiedUI=Object.freeze({mode:()=>mode,open:show,settings,select});
-  updateBuild();if(section==='settings')settings();
+  function showDiagnosticsLink(){
+    settings();
+    if(root.dataset.sintezScreen==='settings')$('#storage-diagnostics-open').click();
+  }
+  updateBuild();
+  if(u.hash==='#storage-diagnostics')showDiagnosticsLink();
+  else if(section==='settings')settings();
+  window.addEventListener('hashchange',()=>{
+    if(location.hash==='#storage-diagnostics')showDiagnosticsLink();
+  });
 })();

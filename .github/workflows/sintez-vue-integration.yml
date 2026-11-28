@@ -65,3 +65,35 @@ jobs:
           name: vue3-integration-package
           path: dist/sintez-mery-vue3.zip
           if-no-files-found: error
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [graphite, berry, sage]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          command -v pdftotext >/dev/null || sudo apt-get install -y poppler-utils
+      - name: Browser compatibility on the previous UI entry
+        shell: bash
+        env:
+          KITCHEN_TEST_THEME: ${{ matrix.theme }}
+          KITCHEN_TEST_ARTIFACT_ROOT: ${{ runner.temp }}/matrix
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
+          node scripts/check-preview.mjs --glass --unified --unified-expenses 2>&1 | tee "$RUNNER_TEMP/matrix.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matrix-${{ matrix.theme }}
+          path: ${{ runner.temp }}/matrix.log
