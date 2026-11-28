@@ -154,7 +154,9 @@
   globalThis.KitchenUnifiedUI=Object.freeze({mode:()=>mode,open:show,settings,select});
   function showDiagnosticsLink(){
     settings();
-    if(root.dataset.sintezScreen==='settings')$('#storage-diagnostics-open').click();
+    if(root.dataset.sintezScreen!=='settings')return;
+    if($('#storage-diagnostics').hidden)$('#storage-diagnostics-open').click();
+    else $('#storage-diagnostics-title').focus({preventScroll:true});
   }
   updateBuild();
   if(u.hash==='#storage-diagnostics')showDiagnosticsLink();
