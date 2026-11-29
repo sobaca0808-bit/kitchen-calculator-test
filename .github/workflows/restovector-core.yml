@@ -1,0 +1,69 @@
+name: Verify experimental RestoVector core
+on:
+  push:
+    branches: [feature/restovector-core]
+    paths: ['restovector/**', '.github/workflows/restovector-core.yml']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build and verify local server, TLS, crash recovery and backups
+        run: |
+          npm --prefix restovector run build
+          npm --prefix restovector test
+      - name: Test two browsers and lost acknowledgements
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          RV_EVIDENCE: ${{ runner.temp }}/evidence
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rv-tools" --ignore-scripts --no-fund --no-audit playwright@1.62.1
+          export NODE_PATH="$RUNNER_TEMP/rv-tools/node_modules"
+          node restovector/tests/browser.cjs
+          node restovector/tests/bench.mjs > "$RV_EVIDENCE/benchmark.json"
+      - name: Rebuild calculator and verify compatibility
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          KITCHEN_SINTEZ_RUNTIME_ROOT: dist
+          WORKSPACE_REVIEW_REPORTS: ${{ runner.temp }}/calculator-screens
+        run: |
+          npm run build
+          node --test $(find tests -name '*.test.js' ! -name '*browser.test.js')
+          python -m pip install Pillow==12.0.0
+          for suite in tests/*.test.py; do python "$suite"; done
+          export NODE_PATH="$RUNNER_TEMP/rv-tools/node_modules"
+          node tests/workspace-review.browser.test.js
+      - name: Package, unpack and start independent distribution
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          node restovector/pack.mjs "$RUNNER_TEMP/package/restovector-core-0.1.0.zip"
+          cd "$RUNNER_TEMP/package"
+          sha256sum restovector-core-0.1.0.zip > SHA256SUMS
+          unzip -q restovector-core-0.1.0.zip -d "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked"
+          export RV_DATA="$RUNNER_TEMP/demo"
+          node server/start.mjs demo
+          node server/start.mjs backup
+          node server/start.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:8787/api/v1/status | jq -e '.configured == true'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restovector-core-0.1.0
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restovector-lab-evidence
+          path: ${{ runner.temp }}/evidence
