@@ -4,7 +4,9 @@ import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-export const version = '0.1.0';
+import { beforeStockMigration, seedProduction } from './stock-setup.mjs';
+export const version = '0.2.0';
+export const operational = (p) => ['workplace', 'warehouse', 'kitchen'].includes(p);
 export const now = () => Math.floor(Date.now() / 1000);
 export const id = randomUUID;
 export const token = () => randomBytes(32).toString('hex');
@@ -53,6 +55,8 @@ export function credential(value, method) {
 }
 export const modules = {
   workplace: 'Моё рабочее место',
+  warehouse: 'Склад',
+  kitchen: 'Кухня',
   employees: 'Сотрудники',
   roles: 'Роли и права',
   stations: 'Рабочие места',
@@ -98,13 +102,21 @@ export function openStore(
     db = new DatabaseSync(path.join(dir, 'core.sqlite'));
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
     const schema = db.prepare('PRAGMA user_version').get().user_version;
-    if (schema === 0)
-      transaction(db, () =>
-        db.exec(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')),
-      );
-    else if (schema !== 1) throw Error('Версия базы несовместима с сервером.');
     const copies = path.resolve(process.env.RV_BACKUPS || path.join(dir, 'backups'));
     fs.mkdirSync(copies, { recursive: true, mode: 0o700 });
+    if (![0, 1, 2].includes(schema)) throw Error('Версия базы несовместима с сервером.');
+    if (schema === 1) beforeStockMigration(db, copies);
+    if (schema < 2)
+      transaction(db, () => {
+        if (schema === 0)
+          db.exec(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+        db.exec(fs.readFileSync(new URL('./stock.sql', import.meta.url), 'utf8'));
+        if (db.prepare('SELECT id FROM servers').get()) {
+          seedProduction(db);
+          db.exec('UPDATE servers SET revision=revision+1');
+          log(db, 'Обновление склада до схемы 2');
+        }
+      });
     return {
       dir,
       copies,
@@ -160,6 +172,7 @@ export function bootstrap(db, data, hash) {
       loginName(data.login),
       hash,
     );
+    seedProduction(db);
     log(db, 'Установка', { employee: owner }, venue);
   });
 }

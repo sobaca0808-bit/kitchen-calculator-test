@@ -115,13 +115,15 @@ async function main() {
       const pass = token(),
         demoUsers = [];
       const { randomInt } = await import('node:crypto');
-      for (const [name, login, role] of [
-        ['Илья Демо', 'cook', 'Повар'],
-        ['Лера Демо', 'bar', 'Бармен'],
-        ['Лев Демо', 'hall', 'Официант'],
+      for (const [name, login, role, station] of [
+        ['Илья Демо', 'cook', 'Повар', 'Кухня'],
+        ['Вера Демо', 'keeper', 'Кладовщик', 'Склад'],
+        ['Елена Демо', 'helper', 'Кухонный работник', 'Кухня'],
+        ['Лера Демо', 'bar', 'Бармен', 'Основной зал'],
+        ['Лев Демо', 'hall', 'Официант', 'Основной зал'],
       ]) {
         const pin = String(randomInt(1000, 10000));
-        demoUsers.push({ name, login, role, pin, hash: await secret(pin) });
+        demoUsers.push({ name, login, role, station, pin, hash: await secret(pin) });
       }
       bootstrap(
         db,
@@ -136,7 +138,7 @@ async function main() {
             employee,
             person.name,
             role,
-            db.prepare('SELECT id FROM stations').get().id,
+            db.prepare('SELECT id FROM stations WHERE name=?').get(person.station).id,
           );
           db.prepare("INSERT INTO users VALUES(?,?,?,'pin',?)").run(
             id(),

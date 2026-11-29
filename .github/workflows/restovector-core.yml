@@ -1,8 +1,8 @@
 name: Verify experimental RestoVector core
 on:
   push:
-    branches: [feature/restovector-core]
-    paths: ['restovector/**', '.github/workflows/restovector-core.yml']
+    branches: [feature/restovector-stock-kitchen]
+    paths: ['restovector/**', 'js/**', 'vue/**', '.github/workflows/restovector-core.yml']
 permissions:
   contents: read
 jobs:
@@ -43,13 +43,15 @@ jobs:
           for suite in tests/*.test.py; do python "$suite"; done
           export NODE_PATH="$RUNNER_TEMP/rv-tools/node_modules"
           node tests/workspace-review.browser.test.js
+          node restovector/tests/stock-browser.cjs
       - name: Package, unpack and start independent distribution
         run: |
           mkdir -p "$RUNNER_TEMP/package"
-          node restovector/pack.mjs "$RUNNER_TEMP/package/restovector-core-0.1.0.zip"
+          node restovector/pack.mjs "$RUNNER_TEMP/package/restovector-stock-0.2.0.zip"
+          cp dist/sintez-mery-vue3.zip "$RUNNER_TEMP/package/kitchen-bureau-stock.zip"
           cd "$RUNNER_TEMP/package"
-          sha256sum restovector-core-0.1.0.zip > SHA256SUMS
-          unzip -q restovector-core-0.1.0.zip -d "$RUNNER_TEMP/unpacked"
+          sha256sum restovector-stock-0.2.0.zip kitchen-bureau-stock.zip > SHA256SUMS
+          unzip -q restovector-stock-0.2.0.zip -d "$RUNNER_TEMP/unpacked"
           cd "$RUNNER_TEMP/unpacked"
           export RV_DATA="$RUNNER_TEMP/demo"
           node server/start.mjs demo
@@ -60,7 +62,7 @@ jobs:
           curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:8787/api/v1/status | jq -e '.configured == true'
       - uses: actions/upload-artifact@v4
         with:
-          name: restovector-core-0.1.0
+          name: restovector-stock-0.2.0
           path: ${{ runner.temp }}/package
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -86,7 +88,7 @@ jobs:
         run: |
           npm ci
           npm --prefix restovector run build
-          node --test restovector/tests/core.test.mjs
+          node --test restovector/tests/core.test.mjs restovector/tests/stock.test.mjs
       - name: Verify the client on the native desktop browser runtime
         shell: pwsh
         run: |

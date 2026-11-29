@@ -1,28 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash } from 'node:crypto';
+import { checksum } from './checksum.mjs';
 import { now, id, transaction, log, problem } from './db.mjs';
 
-function checksum(file) {
-  const hash = createHash('sha256'),
-    fd = fs.openSync(file, 'r'),
-    buf = Buffer.alloc(65536);
-  try {
-    let n;
-    while ((n = fs.readSync(fd, buf)) > 0) hash.update(buf.subarray(0, n));
-  } finally {
-    fs.closeSync(fd);
-  }
-  return hash.digest('hex');
-}
+import { seedProduction } from './stock-setup.mjs';
 function verify(file, venue) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     if (
       db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      db.prepare('PRAGMA user_version').get().user_version !== 1 ||
+      ![1, 2].includes(db.prepare('PRAGMA user_version').get().user_version) ||
       db.prepare('SELECT venue FROM servers').get()?.venue !== venue
     )
       problem(400, 'Целостность, версия или заведение копии не совпадают.');
@@ -119,9 +108,15 @@ function applySnapshot(store, file, key) {
   try {
     transaction(db, () => {
       db.exec('DELETE FROM sessions; DELETE FROM attempts');
+      const stock = ['stock_products', 'stock_balances', 'stock_movements'];
+      for (const table of [...stock].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of [...tables].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of tables)
         db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
+      if (db.prepare('PRAGMA saved.user_version').get().user_version === 2) {
+        for (const table of stock)
+          db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
+      } else seedProduction(db);
       db.exec('UPDATE devices SET active=0');
       db.prepare('UPDATE servers SET revision=?').run(rev + 1);
       if (prior) log(db, 'Копия перед восстановлением', {}, prior);

@@ -183,7 +183,7 @@ test('schema version guard, failed setup rolls back, separate venues and session
       /совпадают/,
     );
     const schema = a.store.db.prepare('PRAGMA user_version').get().user_version;
-    assert.equal(schema, 1);
+    assert.equal(schema, 2);
     const station = (await a.owner('stations')).rows[0].id,
       role = (await a.owner('roles')).rows.find((r) => r.name === 'Повар').id;
     const pass = token();

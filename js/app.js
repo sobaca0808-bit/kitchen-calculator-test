@@ -543,6 +543,7 @@
       <label>${hideMoney()?'Единица продукта':'Единица упаковки'}<select id="product-unit">${unitOptions(draft.unit)}</select></label>
       </div><div id="base-price" class="base-price" data-finance-only></div>
       <details class="recipe-note"><summary>Масса штуки, коэффициент объёма и заметка</summary><div class="product-grid" style="margin-top:14px">
+      <label>Фактическое число штук в партии${numericInput('packPieces',draft.packPieces,'Для веса или объёма')}</label>
       <label>Масса одной штуки, г${numericInput('massPerPiece',draft.massPerPiece)}</label>
       <label>Коэффициент массы, г на 1 мл${numericInput('gramsPerMl',draft.gramsPerMl)}</label>
       <label class="full">Заметка<textarea id="product-note">${esc(draft.note)}</textarea></label></div><p class="field-help">Объём не переводится в массу без вашего коэффициента. Масса штуки нужна для подсчёта веса, например, булочки.</p></details><p id="form-error" class="inline-error" role="status"></p></div>` + actions(false);
@@ -550,6 +551,15 @@
     $('#aliases').addEventListener('input',e => {draft.aliases = e.target.value;markDirty();});
     $('#product-note').addEventListener('input',e => {draft.note = e.target.value;markDirty();});
     $('#product-unit').addEventListener('change',e => {draft.unit = e.target.value;markDirty();updateProductSummary();});
+    $('#packPieces').addEventListener('input',e=>{
+      const parsed=numeric(e.target,{positive:true});
+      if(parsed.ok){
+        if(parsed.value===null) delete draft.packPieces;
+        else if(!Number.isSafeInteger(parsed.value)) {errors.set('packPieces','Укажите целое число штук.');invalidValues.set('packPieces',e.target.value);}
+        else draft.packPieces=parsed.value;
+      }
+      markDirty();updateProductSummary();
+    });
     for (const key of ['price','packQuantity','massPerPiece','gramsPerMl']) {
       $('#'+key).addEventListener('input',e => {
         const parsed = numeric(e.target,{positive:key !== 'price'}); if (parsed.ok) draft[key] = parsed.value;
@@ -563,6 +573,13 @@
     const price = C.productBasePrice(draft);
     const label = price.value == null ? 'Нет цены или количества упаковки' : `${money(price.value)} / ${C.units[price.unit].label}`;
     $('#base-price').innerHTML = `Цена за базовую единицу<strong>${esc(label)}</strong>${price.value !== null && price.unit === 'g' ? `<small>${money(price.value*1000)} / кг</small>` : ''}`;
+    if(draft.packPieces>0 && draft.packQuantity>0 && draft.unit!=='pcs'){
+      const unit=C.units[draft.unit];
+      const amount=draft.packQuantity*unit.factor/draft.packPieces;
+      const line=document.createElement('small');
+      line.textContent='Среднее по партии: '+num(amount,4)+' '+C.units[unit.base].label+'/шт.'+(draft.price!=null?' · '+money(draft.price/draft.packPieces)+'/шт.':'');
+      $('#base-price').append(line);
+    }
     $('#form-error').textContent = [...errors.values()][0] || '';
   }
   function renderPackaging() {
@@ -657,7 +674,7 @@
         home:isHomeMode(),units:C.units,format:num,numericText:(id,value)=>invalidValues.has(id)?invalidValues.get(id):num(value,8),bind:()=>bindRow(row)})));
     }else $('#ingredients').innerHTML = draft.ingredients.map(row => {
       const ref = findRef(row.refId), prep = ref?.type === 'prep', processable = !prep && ['g','kg'].includes(row.unit);
-      return `<div class="ingredient-row" data-row="${esc(row.id)}"><div class="autocomplete"><label><span class="sr-only">Продукт или полуфабрикат</span><input class="ingredient-search" id="search-${row.id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="options-${row.id}" autocomplete="off" placeholder="Начните вводить название…" value="${esc(ref?.name || '')}"></label><div id="options-${row.id}" class="suggestions" role="listbox" hidden></div>${ref ? `<span class="ingredient-tag">${prep ? 'Полуфабрикат · готовая масса' : 'Продукт'}${ref.massPerPiece ? ' · '+esc(num(ref.massPerPiece))+' г/шт.' : ''}</span>` : ''}</div>
+      return `<div class="ingredient-row" data-row="${esc(row.id)}"><div class="autocomplete"><label><span class="sr-only">Продукт или полуфабрикат</span><input class="ingredient-search" id="search-${row.id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="options-${row.id}" autocomplete="off" placeholder="Начните вводить название…" value="${esc(ref?.name || '')}"></label><div id="options-${row.id}" class="suggestions" role="listbox" hidden></div>${ref ? `<span class="ingredient-tag">${prep ? 'Полуфабрикат · готовая масса' : 'Продукт'}${ref.packPieces ? ' · среднее по партии' : ref.massPerPiece ? ' · '+esc(num(ref.massPerPiece))+' г/шт.' : ''}</span>` : ''}</div>
       <label><span>${prep ? 'Готовая масса' : 'Исходное кол-во'}</span>${numericInput('qty-'+row.id,row.quantity)}</label>
       <label><span>Ед.</span><select id="unit-${row.id}">${prep ? ['g','kg'].map(u => `<option value="${u}" ${row.unit === u ? 'selected' : ''}>${C.units[u].label}</option>`).join('') : unitOptions(row.unit)}</select></label>
       <div class="item-cost" data-finance-only id="cost-${row.id}"><span>Стоимость</span>—</div><button class="remove-row" aria-label="Удалить строку ${esc(ref?.name || 'ингредиента')}" title="Удалить строку">×</button>

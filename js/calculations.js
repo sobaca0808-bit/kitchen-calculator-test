@@ -56,6 +56,14 @@
     if (!source || !valid(quantity)) return null;
     const amount = finiteOrNull(quantity * source.factor);
     if (amount === null || source.base === targetBase) return amount;
+    if (fromUnit === 'pcs' && Object.hasOwn(product,'packPieces')) {
+      const pack = units[product.unit];
+      if (!positive(product.packPieces) || !positive(product.packQuantity) || !pack || pack.base==='pcs') return null;
+      const measured = quantity * (product.packQuantity * pack.factor / product.packPieces);
+      if (targetBase === pack.base) return finiteOrNull(measured);
+      if (!positive(product.gramsPerMl)) return null;
+      return finiteOrNull(pack.base==='ml' ? measured * product.gramsPerMl : measured / product.gramsPerMl);
+    }
     const coefficients = { g: 1, ml: positive(product.gramsPerMl) ? product.gramsPerMl : null,
       pcs: positive(product.massPerPiece) ? product.massPerPiece : null };
     if (!coefficients[source.base] || !coefficients[targetBase]) return null;
@@ -114,7 +122,8 @@
           const amount = convertProductQuantity(product, row.quantity, row.unit, basePrice.unit);
           if (valid(row.quantity) && amount === null) rowIssues.push('Единицы несовместимы: задайте массу штуки или коэффициент г/мл.');
           if (basePrice.value !== null && amount !== null) {
-            const cost = finiteOrNull(basePrice.value * amount);
+            const cost = finiteOrNull(row.unit==='pcs' && positive(product.packPieces)
+              ? row.quantity * (product.price / product.packPieces) : basePrice.value * amount);
             if (cost === null) rowIssues.push('Слишком большая стоимость.');
             else knownCost = cost;
           }

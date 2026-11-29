@@ -14,6 +14,7 @@ import {
   label,
   loginName,
   credential,
+  operational,
   modules,
   version,
   now,
@@ -21,6 +22,7 @@ import {
   log,
 } from './db.mjs';
 import { grants, mutate, read } from './admin.mjs';
+import { postWarehouse, stockView } from './stock.mjs';
 import { snapshot, prune } from './copies.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -32,14 +34,14 @@ const mime = {
   '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
 };
-async function body(req) {
+async function body(req, maxSize) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json')
     problem(415, 'Требуется JSON.');
   let size = 0;
   const parts = [];
   for await (const part of req) {
     size += part.length;
-    if (size > 16384) problem(413, 'Слишком большой запрос.');
+    if (size > maxSize) problem(413, 'Слишком большой запрос.');
     parts.push(part);
   }
   let parsed;
@@ -111,7 +113,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       )
       .get(key, now() - 900, now() - 28800);
     if (!a || (a.device && device(dk)?.id !== a.device)) problem(401, 'Требуется вход.');
-    a.rights = grants(db, a.role).filter((p) => a.method === 'password' || p === 'workplace');
+    a.rights = grants(db, a.role).filter((p) => a.method === 'password' || operational(p));
     return a;
   }
   function allowed(a, mod) {
@@ -159,7 +161,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       const raw = cookies[cookieName('device')],
         dk = /^[\da-f]{64}$/.test(raw || '') ? digest(raw) : '';
       const sk = digest(cookies[cookieName('session')] || ''),
-        b = write ? await body(req) : {};
+        b = write ? await body(req, route === '/api/v1/warehouse' ? 1048576 : 16384) : {};
       const action = route.slice('/api/v1/'.length);
       const reported = req.headers['x-rv-client-version'];
       const clientVersion =
@@ -277,6 +279,15 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       }
       if (!Object.hasOwn(modules, action)) problem(404, 'Раздел отсутствует.');
       allowed(a, action);
+      if (action === 'warehouse' || action === 'kitchen') {
+        if (!write) {
+          const result = stockView(db, action, u.searchParams);
+          return send(
+            u.searchParams.get('view') === 'export' ? result : { ...result, revision: revision() },
+          );
+        }
+        if (action === 'kitchen') problem(405, 'Кухня доступна только для просмотра.');
+      }
       if (action === 'workplace') {
         if (write) problem(405, 'Доступно только чтение.');
         return send({
@@ -284,7 +295,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
           station:
             db.prepare('SELECT name FROM stations WHERE id=?').get(a.station)?.name ||
             'Не назначено',
-          device: a.device || 'Браузер без привязки',
+          device: device(dk)?.name || 'Браузер без привязки',
         });
       }
       if (!write)
@@ -311,7 +322,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
         if (
           b[key] !== undefined &&
           b[key] !== null &&
-          (typeof b[key] !== 'string' || b[key].length > 100)
+          (typeof b[key] !== 'string' || b[key].length > (action === 'warehouse' ? 200 : 100))
         )
           problem(400, 'Неверный идентификатор.');
       }
@@ -330,7 +341,10 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
           // Actual file copied outside a database write transaction below.
           return null;
         }
-        result = mutate(db, action, b, fresh, hash, dk, clientVersion);
+        result =
+          action === 'warehouse'
+            ? postWarehouse(db, b, fresh)
+            : mutate(db, action, b, fresh, hash, dk, clientVersion);
         db.exec('UPDATE servers SET revision=revision+1');
         result.revision = revision();
         db.prepare('INSERT INTO receipts VALUES(?,?,?,?)').run(
