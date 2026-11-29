@@ -67,3 +67,37 @@ jobs:
         with:
           name: restovector-lab-evidence
           path: ${{ runner.temp }}/evidence
+  desktop:
+    name: Desktop runtime (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and verify SQLite, identities, sessions and restoration
+        run: |
+          npm ci
+          npm --prefix restovector run build
+          node --test restovector/tests/core.test.mjs
+      - name: Verify the client on the native desktop browser runtime
+        shell: pwsh
+        run: |
+          $toolsDir = Join-Path $env:RUNNER_TEMP 'rv-tools'
+          npm install --prefix $toolsDir --ignore-scripts --no-fund --no-audit playwright@1.62.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:NODE_PATH = Join-Path $toolsDir 'node_modules'
+          $env:RV_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rv-screens'
+          if ($IsWindows) {
+            $env:CHROMIUM_PATH = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          } else {
+            $env:CHROMIUM_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          }
+          node restovector/tests/browser.cjs
