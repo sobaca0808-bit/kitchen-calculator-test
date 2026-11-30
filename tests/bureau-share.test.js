@@ -1,0 +1,7 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const api=require('../js/bureau-share.js');
+const model={mode:'calculation',view:{recipe:{name:'Рис с овощами',portions:2,technology:'Перемешать',note:'',sellingPrice:999,packaging:[{price:777}]},yieldGrams:500,result:{knownCost:12345}},rows:[{name:'Рис',note:'',total:{quantity:200,unit:'g'},knownCost:555},{name:'Масло',total:{quantity:10,unit:'ml'}},{name:'Яйцо',total:{quantity:2,unit:'pcs'}}]};
+test('share snapshot excludes structured commercial fields in all forms',()=>{for(const mode of ['home','chef','calculation']){const result=api.snapshot({...model,mode});assert.deepEqual(result.rows.map(r=>r.total),['200 г','10 мл','2 шт.']);assert.equal(result.portions,'2');assert.equal(result.yieldGrams,'500 г');for(const value of ['999','777','12345','555','sellingPrice','knownCost','packaging'])assert.ok(!JSON.stringify(result).includes(value));}});
+test('missing quantity remains unknown',()=>{assert.equal(api.snapshot({...model,rows:[{name:'Соль',total:{quantity:null,unit:'g'}}]}).rows[0].total,'Не задано')});
+test('brand URL, QR quiet zone and safe filename',()=>{assert.equal(api.brand.site,'https://sobaca0808-bit.github.io/sintez-mery-preview/');assert.equal(api.brand.telegram,null);assert.equal(api.matrix.length,41);assert.ok(api.matrix.every(r=>r.length===41&&r.startsWith('0000')&&r.endsWith('0000')));assert.ok(api.matrix.slice(0,4).concat(api.matrix.slice(-4)).every(r=>!r.includes('1')));assert.equal(api.filename('Рис/овощи'),'Рис_овощи.png');});

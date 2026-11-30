@@ -1,0 +1,14 @@
+.bureau-share-trigger{display:block;width:100%;margin-top:8px;min-height:44px}
+.bureau-card-brand{display:flex;align-items:center;gap:12px;padding:12px;margin:18px 0 0;border:1px solid #78ac97;border-radius:12px;background:#edf6ef;color:#143e33;break-inside:avoid}
+.bureau-card-brand .bureau-brand-logo{width:58px;height:58px;object-fit:contain;flex:none;border-radius:8px}
+.bureau-brand-info{flex:1;min-width:0;font:13px/1.35 system-ui,sans-serif;overflow-wrap:anywhere}
+.bureau-brand-info strong,.bureau-brand-info a{display:block;color:#164e3e}
+.bureau-card-brand .bureau-brand-qr{width:82px;height:82px;image-rendering:pixelated;display:block}
+.bureau-share-dialog{box-sizing:border-box;width:min(94vw,700px);max-height:90dvh;overflow:auto;padding:16px;border:1px solid #78ac97;border-radius:18px;background:#173d36;color:#edf6ef}
+.bureau-share-dialog::backdrop{background:#071d19bb}
+.bureau-share-dialog>img{display:block;width:100%;height:auto;border-radius:8px}
+.bureau-share-dialog>img[hidden]{display:none}
+.bureau-share-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.bureau-share-actions button{flex:1;min-height:44px}
+@media print{.bureau-share-trigger,.bureau-share-dialog{display:none!important}.recipe-card .bureau-card-brand{margin-top:8mm;padding:2mm;border:1px solid #78968a;background:none!important;color:#163d34;break-inside:avoid;page-break-inside:avoid}.recipe-card .bureau-brand-logo{width:14mm;height:14mm}.recipe-card .bureau-brand-qr{width:20mm;height:20mm}.recipe-card .bureau-brand-info{font-size:8pt}.recipe-card .bureau-brand-info a{color:#164e3e;text-decoration:underline}}
+@media(max-width:420px){.bureau-card-brand{gap:7px;padding:8px}.bureau-card-brand .bureau-brand-logo{width:42px;height:42px}.bureau-card-brand .bureau-brand-qr{width:74px;height:74px}.bureau-brand-info{font-size:11px}}
