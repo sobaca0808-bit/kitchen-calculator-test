@@ -13,7 +13,7 @@ $exe=Join-Path $base 'SM-Dispatcher.exe'
 & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/win32icon:$PSScriptRoot\win\dispatcher.ico" "/out:$exe" "$PSScriptRoot\win\Dashboard.cs" "$PSScriptRoot\win\Runtime.cs"
 if ($LASTEXITCODE -ne 0) {throw 'C# build failed'}
 $p=Start-Process $exe -ArgumentList '--gui-smoke' -Wait -PassThru
-if($p.ExitCode -ne 0){throw 'Dashboard launch failed'}
+if($p.ExitCode -ne 0){$log=Join-Path ([IO.Path]::GetTempPath()) 'SM-Dispatcher-smoke.txt';if(Test-Path $log){Get-Content $log};throw 'Dashboard launch failed'}
 $zip="$base.zip"
 Compress-Archive -LiteralPath $base -DestinationPath $zip
 ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip)) | Out-File -Encoding ascii "$zip.sha256"

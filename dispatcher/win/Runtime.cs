@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -22,17 +24,26 @@ internal static class Runtime {
     internal static string Root="", Node=""; internal static bool Boot;
     internal static string Text(Dict d,string k) { object v; return d!=null && d.TryGetValue(k,out v) && v!=null ? Convert.ToString(v) : ""; }
     internal static Dict Map(Dict d,string k) { object v; return d!=null && d.TryGetValue(k,out v) ? v as Dict : null; }
+    internal static bool SupportedNode(string file){
+        if(!File.Exists(file))return false;
+        try{
+            var s=new ProcessStartInfo(file,"--version"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
+            s.EnvironmentVariables.Remove("NODE_OPTIONS");
+            using(var p=Process.Start(s)){if(!p.WaitForExit(3000)){p.Kill();return false;}return p.ExitCode==0 && p.StandardOutput.ReadToEnd().Trim().StartsWith("v24.",StringComparison.Ordinal);}
+        }catch{return false;}
+    }
     internal static void Load() {
         if(File.Exists(SettingsFile)){
             var s=Json.Deserialize<Dict>(File.ReadAllText(SettingsFile));
             if(Text(s,"format")!="1") throw new Exception("Неизвестная версия настроек Диспетчера.");
             Root=Text(s,"root"); Node=Text(s,"node"); Boot=Text(s,"boot")=="True";
         }
-        if(Node==""){
+        if(!SupportedNode(Node)){
+            Node="";
             var candidates=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs")};
             candidates.AddRange((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
             foreach(var dir in candidates) if(Path.IsPathRooted(dir.Trim('"'))){
-                var exe=Path.Combine(dir.Trim('"'),"node.exe"); if(File.Exists(exe)){ Node=exe;break; }
+                var exe=Path.Combine(dir.Trim('"'),"node.exe"); if(SupportedNode(exe)){ Node=exe;break; }
             }
         }
     }
@@ -77,16 +88,34 @@ internal static class Runtime {
     }
     internal static void Open(string target){Process.Start(new ProcessStartInfo(target){UseShellExecute=true});}
     [STAThread] static int Main(string[] args){
+        if(Array.IndexOf(args,"--private-dir")>=0){
+            try{
+                string dir=Environment.GetEnvironmentVariable("SM_PRIVATE_PATH");
+                if(!Path.IsPathRooted(dir)||Directory.Exists(dir))return 1;
+                var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);
+                var id=WindowsIdentity.GetCurrent().User;acl.SetOwner(id);
+                foreach(var sid in new[]{id,new SecurityIdentifier("S-1-5-18"),new SecurityIdentifier("S-1-5-32-544")}){
+                    acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+                }
+                Directory.CreateDirectory(dir,acl);return 0;
+            }catch{return 1;}
+        }
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         try {
             Load();
             if(Array.IndexOf(args,"--boot")>=0){Call("recover").GetAwaiter().GetResult();Call("start").GetAwaiter().GetResult();return 0;}
-            using(var form=new Dashboard()){
-                if(Array.IndexOf(args,"--gui-smoke")>=0){form.CreateControl();return form.Controls.Count>0?0:1;}
+            bool smoke=Array.IndexOf(args,"--gui-smoke")>=0;
+            using(var form=new Dashboard(smoke)){
+                if(smoke){
+                    string temp=Path.Combine(Path.GetTempPath(),"СМ окно "+Guid.NewGuid());Root=temp;
+                    int result=1;
+                    form.Shown+=async delegate{try{await form.Smoke();result=0;}catch(Exception e){File.WriteAllText(Path.Combine(Path.GetTempPath(),"SM-Dispatcher-smoke.txt"),e.ToString());}finally{form.Close();}};
+                    Application.Run(form);if(Directory.Exists(temp))Directory.Delete(temp,true);return result;
+                }
                 Application.Run(form);
             }
             return 0;
-        }catch(Exception e){if(Array.IndexOf(args,"--boot")<0)MessageBox.Show(e.Message,"СМ — Диспетчер");return 1;}
+        }catch(Exception e){if(Array.IndexOf(args,"--boot")<0 && Array.IndexOf(args,"--gui-smoke")<0)MessageBox.Show(e.Message,"СМ — Диспетчер");return 1;}
     }
 }
 internal class Options {
@@ -100,6 +129,7 @@ internal class Options {
     [DisplayName("Интервал копирования, ч")] public int Hours {get;set;}
     [DisplayName("Количество обычных копий")] public int Keep {get;set;}
     [DisplayName("Размер одного журнала, КиБ")] public int LogKiB {get;set;}
-    internal Options(Dict c){Program=Runtime.Text(c,"program");Data=Runtime.Text(c,"data");Backups=Runtime.Text(c,"backups");Origin=Runtime.Text(c,"origin");Bind=Runtime.Text(c,"bind");Cert=Runtime.Text(c,"cert");Key=Runtime.Text(c,"key");Hours=Convert.ToInt32(c["hours"]);Keep=Convert.ToInt32(c["keep"]);LogKiB=Convert.ToInt32(c["logKiB"]);}
-    internal object Args(){return new {program=Program,data=Data,backups=Backups,origin=Origin,bind=Bind,cert=Cert,key=Key,hours=Hours,keep=Keep,logKiB=LogKiB};}
+    [DisplayName("Число файлов журнала")] public int LogFiles {get;set;}
+    internal Options(Dict c){Program=Runtime.Text(c,"program");Data=Runtime.Text(c,"data");Backups=Runtime.Text(c,"backups");Origin=Runtime.Text(c,"origin");Bind=Runtime.Text(c,"bind");Cert=Runtime.Text(c,"cert");Key=Runtime.Text(c,"key");Hours=Convert.ToInt32(c["hours"]);Keep=Convert.ToInt32(c["keep"]);LogKiB=Convert.ToInt32(c["logKiB"]);LogFiles=Convert.ToInt32(c["logFiles"]);}
+    internal object Args(){return new {program=Program,data=Data,backups=Backups,origin=Origin,bind=Bind,cert=Cert,key=Key,hours=Hours,keep=Keep,logKiB=LogKiB,logFiles=LogFiles};}
 }
