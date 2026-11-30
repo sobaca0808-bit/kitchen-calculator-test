@@ -23,7 +23,7 @@ function wrap(ctx,text,width){const lines=[];for(const p of String(text).split('
 async function renderImage(data,photoSources=[]){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');const W=1080,P=56,inner=W-P*2;const items=[];
  const add=(text,size=30,color='#193832',bold=false)=>{const font=(bold?'600 ':'')+size+'px system-ui, sans-serif';ctx.font=font;items.push({font,color,lines:wrap(ctx,text,inner),step:Math.ceil(size*1.35),gap:12})};
- add('КУХОННОЕ БЮРО · РЕЦЕПТ',25,'#427e6b',true);add(data.name,52,'#133e34',true);add('Порций: '+data.portions+'   ·   Выход: '+data.yieldGrams,29);
+ add('КУХОННОЕ БЮРО · СИНТЕЗ МЕРЫ',25,'#427e6b',true);add(data.name,52,'#133e34',true);add('Порций: '+data.portions+'   ·   Выход: '+data.yieldGrams,29);
  const photos=await Promise.all(photoSources.map(load));const photoHeight=photos.length?Math.min(520,Math.round((inner-(photos.length-1)*12)/photos.length*.72))+24:0;
  add('Ингредиенты',36,'#133e34',true);for(const row of data.rows)add(row.name+' — '+row.total+(row.note?' · '+row.note:''),30);
  if(data.technology){add('Способ приготовления',36,'#133e34',true);add(data.technology)}
@@ -32,7 +32,7 @@ async function renderImage(data,photoSources=[]){
  if(h>16000)throw Error('Карточка слишком длинная для изображения. Используйте печать / PDF.');
  canvas.width=W;canvas.height=h;ctx.fillStyle='#f8fcf8';ctx.fillRect(0,0,W,h);let y=P;
  for(let j=0;j<items.length;j++){const i=items[j];ctx.font=i.font;ctx.fillStyle=i.color;ctx.textBaseline='top';for(const line of i.lines){ctx.fillText(line,P,y);y+=i.step}y+=i.gap;if(j===2&&photos.length){const w=(inner-(photos.length-1)*12)/photos.length;for(let k=0;k<photos.length;k++){const im=photos[k],ratio=Math.min(w/im.width,(photoHeight-24)/im.height);ctx.drawImage(im,P+k*(w+12)+(w-im.width*ratio)/2,y,im.width*ratio,im.height*ratio)}y+=photoHeight}}
- const [l,q]=await Promise.all([load(logo),load(qr)]);ctx.fillStyle='#dcefe5';ctx.fillRect(P,y+12,inner,156);ctx.drawImage(l,P+16,y+29,116,116);ctx.imageSmoothingEnabled=false;ctx.drawImage(q,W-P-140,y+22,140,140);ctx.imageSmoothingEnabled=true;ctx.fillStyle='#133e34';ctx.font='600 25px system-ui';let fy=y+35;for(const line of wrap(ctx,brand.name,inner-310)){ctx.fillText(line,P+150,fy);fy+=33}ctx.font='20px system-ui';for(const line of wrap(ctx,brand.site,inner-310)){ctx.fillText(line,P+150,fy);fy+=26}
+ const [l,q]=await Promise.all([load(logo),load(qr)]);ctx.fillStyle='#dcefe5';ctx.fillRect(P,y+12,inner,156);ctx.drawImage(l,P+16,y+29,116,116);ctx.imageSmoothingEnabled=false;ctx.drawImage(q,W-P-172,y+8,164,164);ctx.imageSmoothingEnabled=true;ctx.fillStyle='#133e34';ctx.font='600 25px system-ui';let fy=y+35;for(const line of wrap(ctx,brand.name,inner-340)){ctx.fillText(line,P+150,fy);fy+=33}ctx.font='20px system-ui';for(const line of wrap(ctx,brand.site,inner-340)){ctx.fillText(line,P+150,fy);fy+=26}
  return new Promise((ok,no)=>canvas.toBlob(b=>b?ok(b):no(Error('Не удалось сформировать изображение')),'image/png'));
 }
 function filename(name){return (name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,100)||'Рецепт')+'.png'}
