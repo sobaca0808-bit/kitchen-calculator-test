@@ -122,7 +122,7 @@
         if(token!==version)return;
         if(source()!==expectedSource)throw Error('База изменилась в другой вкладке. Повторите просмотр после обновления страницы.');
         checkSource();preview={source:expectedSource,current,portable,incoming,fileName,checkSource,mode:'merge',choices:{},plan:null};
-        $('#import-mode').disabled=false;
+        $('#import-mode').disabled=incoming.restovectorCatalog===1;
         await draw();
         return true;
       } catch(error) {

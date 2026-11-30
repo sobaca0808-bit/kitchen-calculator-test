@@ -1,7 +1,7 @@
 import { createStaticVNode, defineComponent, Fragment, h, type VNodeChild } from 'vue'
 
 interface Amount {quantity: number | null; unit:string}
-interface CardRow {id:string; refId:string|null; name:string; note:string; isPrep:boolean; total:Amount; perPortion:Amount}
+interface CardRow {id:string; refId:string|null; name:string; note:string; isPrep:boolean; estimatedMass?:boolean; total:Amount; perPortion:Amount}
 const quantityFormatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8,useGrouping:false})
 const massFormatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3,useGrouping:false})
 const moneyFormatter=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2,maximumFractionDigits:2})
@@ -57,7 +57,7 @@ function details(recipe:any) {
 }
 function ingredientName(row:CardRow) {
   const note=row.note && h('div',{class:'card-text ingredient-note'},row.note)
-  if(!row.isPrep)return h('td',[row.name,note])
+  if(!row.isPrep)return h('td',[row.name,row.estimatedMass && h('small',' · Масса рассчитана по партии'),note])
   return h('td',[h('span',{class:'classic-ingredient-label',style:{display:'contents'}},[
     h('span',{class:'classic-ingredient-title',style:{display:'contents'}},row.name),
     h('span',{class:'prep-label'},'Полуфабрикат'),note])])

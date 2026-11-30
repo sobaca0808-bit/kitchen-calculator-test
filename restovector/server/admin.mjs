@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { modules, version, label, loginName, id, now, problem, log } from './db.mjs';
+import { modules, operational, version, label, loginName, id, now, problem, log } from './db.mjs';
 export function grants(db, role) {
   if (db.prepare('SELECT owner FROM roles WHERE id=?').get(role)?.owner)
     return Object.keys(modules);
@@ -65,7 +65,7 @@ export function mutate(db, mod, b, a, hash, deviceHash, clientVersion) {
       if (!Array.isArray(b.rights) || !b.rights.every((p) => a.rights.includes(p)))
         problem(403, 'Проверьте назначаемые права.');
       if (
-        b.rights.some((p) => p !== 'workplace') &&
+        b.rights.some((p) => !operational(p)) &&
         db
           .prepare(
             "SELECT 1 FROM employees JOIN users ON employee=employees.id WHERE role=? AND method='pin'",
@@ -95,7 +95,7 @@ export function mutate(db, mod, b, a, hash, deviceHash, clientVersion) {
       if (old) roleAllowed(db, a, old.role);
       if (!['password', 'pin'].includes(b.method) || typeof b.active !== 'boolean')
         problem(400, 'Проверьте способ входа и статус.');
-      if (b.method === 'pin' && grants(db, b.role).some((p) => p !== 'workplace'))
+      if (b.method === 'pin' && grants(db, b.role).some((p) => !operational(p)))
         problem(403, 'Для управленческих прав требуется пароль.');
       const login = loginName(b.login);
       if (old) {
@@ -133,6 +133,12 @@ export function mutate(db, mod, b, a, hash, deviceHash, clientVersion) {
       else db.prepare('INSERT INTO stations VALUES(?,?)').run(key, name());
       break;
     case 'devices':
+      if (b.id && b.command === 'rename') {
+        db.prepare('UPDATE devices SET name=? WHERE id=?').run(name(), key);
+        log(db, 'Переименование устройства', a, key);
+        return { id: key };
+      }
+      if (b.command && b.command !== 'revoke') problem(400, 'Неизвестная команда устройства.');
       if (b.id) {
         db.prepare('UPDATE devices SET active=0 WHERE id=?').run(key);
         db.prepare('DELETE FROM sessions WHERE device=?').run(key);

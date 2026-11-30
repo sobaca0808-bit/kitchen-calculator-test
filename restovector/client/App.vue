@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, defineAsyncComponent } from 'vue';
 import { api } from './api.js';
+const Stock = defineAsyncComponent(() => import('./Stock.vue'));
 const Admin = defineAsyncComponent(() => import('./Admin.vue'));
 const status = ref(null),
   me = ref(null),
@@ -197,7 +198,8 @@ onUnmounted(() => {
       </section>
       <template v-else
         ><button @click="leave() && (page = '')">← Рабочее пространство</button
-        ><Admin
+        ><component
+          :is="['warehouse', 'kitchen'].includes(page) ? Stock : Admin"
           :key="me.employee + page"
           :page="page"
           :me="me"

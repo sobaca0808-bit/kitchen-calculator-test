@@ -98,6 +98,7 @@ async function edit(row = {}) {
       station: stations.value[0]?.id,
       role: roles.value[0]?.id,
       ...row,
+      ...(props.page === 'devices' && row.id ? { command: 'rename' } : {}),
       active: row.active !== 0,
     };
     pending.value = null;
@@ -208,6 +209,13 @@ const values = computed(() => Object.entries(data.value || {}).filter(([k]) => k
           <button
             v-if="page === 'devices' && r.active"
             :disabled="offline || busy"
+            @click="edit(r)"
+          >
+            Переименовать
+          </button>
+          <button
+            v-if="page === 'devices' && r.active"
+            :disabled="offline || busy"
             @click="revoke(r)"
           >
             Отозвать
@@ -250,7 +258,7 @@ const values = computed(() => Object.entries(data.value || {}).filter(([k]) => k
         /></label>
         <label><input type="checkbox" v-model="form.active" /> Доступ открыт</label></template
       >
-      <label v-if="['employees', 'devices'].includes(page)"
+      <label v-if="page === 'employees' || (page === 'devices' && !form.id)"
         >Рабочее место<select v-model="form.station">
           <option v-for="s in stations" :value="s.id">{{ s.name }}</option>
         </select></label

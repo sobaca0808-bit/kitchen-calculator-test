@@ -13,7 +13,7 @@
   const ROOT_FIELDS = new Set(['version', 'products', 'recipes', 'packaging', 'folders']);
   const FIELDS = {
     folder: new Set(['id', 'name']),
-    product: new Set(['id', 'name', 'aliases', 'price', 'packQuantity', 'unit', 'massPerPiece', 'gramsPerMl', 'note']),
+    product: new Set(['id', 'name', 'aliases', 'price', 'packQuantity', 'unit', 'massPerPiece', 'gramsPerMl', 'note', 'packPieces']),
     packaging: new Set(['id', 'name', 'price', 'packQuantity', 'unit', 'note']),
     recipe: new Set(['id', 'type', 'name', 'note', 'folderId', 'portions', 'technology', 'sellingPrice', 'includeEstablishmentExpenses', 'actualYield', 'photoId', 'photoIds', 'photo', 'photos', 'ingredients', 'packaging']),
     ingredient: new Set(['id', 'refId', 'quantity', 'unit', 'lossPercent', 'outputGrams', 'note']),
@@ -105,6 +105,8 @@
     Storage.stringify(base); Storage.stringify(incoming);
     const mode = options.mode || 'merge';
     if (!['merge', 'replace'].includes(mode)) throw Error('Выберите «Объединить» или «Заменить базу».');
+    const catalog=incoming.restovectorCatalog===1;
+    if(catalog && (mode!=='merge'||incoming.recipes.length||Object.keys(imported).some(k=>!['version','products','recipes','restovectorCatalog'].includes(k))))throw Error('Справочник РестоВектора можно только объединить с книгой.');
     const choices = options.choices || {};
     if (!choices || typeof choices !== 'object' || Array.isArray(choices)) throw Error('Некорректные решения конфликтов.');
     const rows = [], conflicts = [], warnings = [];
@@ -244,6 +246,27 @@
       if (sameId?.kind === kind && await equalSemantic(kind, sameId.value, value)) {
         idMap.set(original.id, sameId.value.id);mapRows(original, sameId.value);record(kind, original, 'skipped', 'Такая запись уже сохранена.', sameId.value.id);return;
       }
+      if(catalog && kind==='product' && sameId?.kind==='product'){
+        const updated={...sameId.value,name:value.name,price:value.price,unit:value.unit,packQuantity:value.packQuantity};
+        if(has(value,'packPieces'))updated.packPieces=value.packPieces;else delete updated.packPieces;
+        idMap.set(value.id,value.id);
+        if(await equalSemantic(kind,sameId.value,updated)){record(kind,value,'skipped','Уже учтено.');return;}
+        const choice=conflict(kind,updated,sameId.value,'Обновить закупочные данные по тому же ID? Рецепты и заметки сохранятся.',['local','incoming']);
+        if(choice==='incoming'){
+          const at=data.products.findIndex(p=>p.id===value.id);data.products[at]=updated;
+          record(kind,updated,'updated','Обновлены закупочные данные продукта.',value.id);
+        }else record(kind,value,'skipped','Сохранена текущая версия.',value.id);
+        return;
+      }
+      if(catalog && kind==='product'){
+        if(sameId)throw Error('ID складского продукта занят записью другого типа.');
+        const names=byName.get(kind).get(nameKey(value.name));
+        if(names?.length && conflict(kind,value,names[0],'Совпало название, но ID различаются. Добавить отдельный складской продукт?')==='local'){
+          record(kind,value,'skipped','Сохранена текущая версия.');return;
+        }
+        data.products.push(value);await addIndex(kind,value);idMap.set(value.id,value.id);
+        record(kind,value,'added','Продукт добавлен с исходным ID склада.');return;
+      }
       const sameContent = index.get(kind).get(signature) || [];
       for (const existing of sameContent) if (await equalSemantic(kind, existing, value)) {
         idMap.set(original.id, existing.id);mapRows(original, existing);record(kind, original, 'skipped', 'Полное содержимое уже сохранено под другим ID.', existing.id);return;
@@ -278,7 +301,7 @@
     for (const product of incoming.products) await mergeOne('product', product);
     for (const material of incoming.packaging || []) await mergeOne('packaging', material);
     for (const recipe of orderedRecipes(incoming)) await mergeOne(kindOf(recipe), recipe);
-    for (const [key, value] of Object.entries(incoming)) if (!ROOT_FIELDS.has(key)) {
+    for (const [key, value] of Object.entries(incoming)) if (!ROOT_FIELDS.has(key) && !(catalog && key==='restovectorCatalog')) {
       if(key==='financialJournal'&&has(base,key)){
         const Journal=typeof module==='object'&&module.exports?require('./financial-journal.js'):globalThis.KitchenFinancialJournal;
         data[key]=Journal.merge(base[key],value,(id,name,local,incoming)=>conflict('extension',{id:'financialJournal:'+id,name,value:incoming},{value:local},'Запись финансового журнала различается. Выберите версию; остальные даты и месяцы сохраняются.',['local','incoming']),

@@ -204,7 +204,11 @@
     const products = input.products.map((item, index) => {
       const label = 'Продукт ' + (index + 1);
       object(item, label);
-      return extensions(item,['id','name','aliases','price','packQuantity','unit','massPerPiece','gramsPerMl','note'],{
+      const counted=Object.hasOwn(item,'packPieces');
+      if(counted && (item.unit==='pcs' || (item.packPieces!==null && (!Number.isSafeInteger(item.packPieces)||item.packPieces<=0||!(item.packQuantity>0)))))
+        fail(label + ': для комбинированного учёта укажите массу или объём партии и целое число штук.');
+      return extensions(item,['id','name','aliases','price','packQuantity','unit','massPerPiece','gramsPerMl','note','packPieces'],{
+        ...(counted?{packPieces:item.packPieces}:{}),
         id: id(item.id, label + ', id'), name: text(item.name, label + ', название', true, 500),
         aliases: text(item.aliases, label + ', слова для поиска'),
         price: number(item.price, label + ', цена'),
@@ -311,6 +315,7 @@
         if (product) {
           const from = dimension(row.unit), to = dimension(product.unit);
           const compatible = from === to ||
+            (from==='count' && Object.hasOwn(product,'packPieces')) ||
             ([from, to].includes('count') && [from, to].includes('mass') && product.massPerPiece !== null) ||
             ([from, to].includes('volume') && [from, to].includes('mass') && product.gramsPerMl !== null) ||
             ([from, to].includes('volume') && [from, to].includes('count') && product.gramsPerMl !== null && product.massPerPiece !== null);
