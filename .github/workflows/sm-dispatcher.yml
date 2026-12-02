@@ -1,0 +1,43 @@
+name: SM Dispatcher
+on:
+  push:
+    branches: [feature/sm-dispatcher]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install, migrate, recover and verify both distributions
+        run: node --test dispatcher/tests/lab.mjs
+      - name: Upgrade the installed PWA shell in Chrome
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'sm-browser-test'
+          npm install --prefix $tools --ignore-scripts --no-fund --no-audit playwright@1.62.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:NODE_PATH = Join-Path $tools 'node_modules'
+          $env:CHROMIUM_PATH = if ($IsWindows) { Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe' } else { '/usr/bin/google-chrome' }
+          node dispatcher/tests/pwa.mjs
+      - name: Compile and launch x64 Windows application
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./dispatcher/build.ps1
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: SM-Dispatcher-1.0.0-win-x64
+          path: |
+            dispatcher/out/*.zip
+            dispatcher/out/*.sha256
+          if-no-files-found: error
