@@ -1,0 +1,593 @@
+<script setup lang="ts">
+import { ref, computed, reactive, onMounted } from 'vue';
+const props = defineProps<{ entry: string }>();
+const k = globalThis as any,
+  C = k.KitchenCalc,
+  api = k.KitchenBureauDesk;
+const modal = ref<HTMLDialogElement>(),
+  tab = ref(props.entry),
+  error = ref(''),
+  search = ref(''),
+  tool = ref('Единицы'),
+  book = ref(api.book()),
+  dishes = ref<any[]>([]);
+const tools = [
+  'Единицы',
+  'Цепочка обработки',
+  'Пекарские проценты',
+  'Соль и сахар',
+  'Смешивание',
+  'Разбавление',
+  'Формы и противни',
+  'Температура',
+  'Производственная партия',
+];
+const f = reactive({
+  mass: '1000',
+  from: 'г',
+  to: 'кг',
+  density: '',
+  steps: '80;75',
+  reverse: false,
+  percent: '2',
+  parts: '65;2;1',
+  names: 'Вода; соль; дрожжи',
+  base: 'массы воды',
+  second: '500',
+  other: '10',
+  shape: 'round',
+  shape2: 'round',
+  x: '20',
+  y: '30',
+  h: '5',
+  count: '1',
+  x2: '24',
+  y2: '30',
+  h2: '5',
+  count2: '1',
+  method: '',
+  product: '',
+  finish: '600',
+  temp: '',
+  minutes: '',
+  note: '',
+  source: '',
+  target: '',
+  label: '',
+  cost: '',
+  units: '10',
+});
+const full = (v: number) => new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 10 }).format(v);
+const list = (s: string) =>
+  s.split(';').map((v) => {
+    const n = C.parseNumber(v);
+    if (n == null) throw Error('Заполните все значения через точку с запятой.');
+    return n;
+  });
+const number = (s: string) => {
+  const n = C.parseNumber(s);
+  if (n == null) throw Error('Заполните числовое поле.');
+  return n;
+};
+const result = computed(() => {
+  try {
+    let value: number,
+      unit = 'г',
+      details = '';
+    switch (tool.value) {
+      case 'Единицы':
+        value = C.convert(f.mass, f.from, f.to, f.density);
+        unit = f.to;
+        break;
+      case 'Цепочка обработки':
+        value = C.processing(f.mass, list(f.steps), f.reverse);
+        details = 'Выход ' + full(C.processing(100, list(f.steps))) + '%';
+        break;
+      case 'Пекарские проценты': {
+        const b = C.baker(f.mass, list(f.parts), f.reverse);
+        value = f.reverse ? b.flour : b.total;
+        details =
+          'Мука ' +
+          full(b.flour) +
+          ' г · ' +
+          b.ingredients
+            .map(
+              (w: number, i: number) => (f.names.split(';')[i]?.trim() || 'Добавка') + ' ' + full(w) + ' г',
+            )
+            .join(' · ') +
+          ' · гидратация ' +
+          full(list(f.parts)[0]) +
+          '%';
+        break;
+      }
+      case 'Соль и сахар':
+        value = C.scale(f.mass, 100, C.fraction(f.percent) * 100);
+        details = 'Доля от ' + f.base;
+        break;
+      case 'Смешивание':
+        value = C.mix(f.mass, f.percent, f.second, f.other);
+        unit = '% всей смеси';
+        break;
+      case 'Разбавление':
+        value = C.dilute(f.mass, f.percent, f.other);
+        details = 'Добавьте указанную массу воды';
+        break;
+      case 'Температура':
+        value = C.temperature(f.mass, f.reverse ? 'F' : 'C');
+        unit = f.reverse ? '°C' : '°F';
+        break;
+      case 'Формы и противни':
+        value = C.scale(
+          f.mass,
+          C.panVolume(f.shape, f.x, f.y, f.h, f.count),
+          C.panVolume(f.shape2, f.x2, f.y2, f.h2, f.count2),
+        );
+        details = 'Равная плотность и равномерное заполнение';
+        break;
+      default: {
+        const target = C.scale(f.mass, 1, f.units);
+        value = C.processing(target, list(f.steps), true);
+        details = 'Готовый выход ' + full(target) + ' г';
+        if (api.business() && f.cost !== '')
+          details += ' · продуктовая стоимость ' + full(C.scale(value, 1000, f.cost)) + ' ₽';
+      }
+    }
+    return { value, unit, text: full(value) + ' ' + unit, details };
+  } catch (e: any) {
+    return { text: '', details: e.message };
+  }
+});
+function commit(next: any) {
+  try {
+    api.save(next);
+    book.value = api.book();
+    error.value = '';
+    return true;
+  } catch (e: any) {
+    error.value = e.message;
+    return false;
+  }
+}
+function keep() {
+  if (!result.value.text) return;
+  const row = {
+    id: api.id(),
+    tool: tool.value,
+    fields: { ...f },
+    text: result.value.text,
+    note: f.label,
+    time: new Date().toISOString(),
+  };
+  commit({ ...book.value, history: [row, ...book.value.history] });
+}
+const basis = ref('count'),
+  target = ref(1),
+  selectedRow = ref('');
+const scaled = computed(() => {
+  try {
+    return api.scale(basis.value, target.value, false);
+  } catch (e: any) {
+    return { error: e.message };
+  }
+});
+function writeIngredient(){
+  try{api.setIngredient(selectedRow.value,result.value.value,result.value.unit);modal.value?.close()}
+  catch(e:any){error.value=e.message}
+}
+function resize() {
+  try {
+    api.scale(basis.value, target.value, true);
+    modal.value?.close();
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
+function stages(remove = false) {
+  try {
+    api.stages(selectedRow.value, remove ? [] : list(f.steps), remove ? '' : f.method);
+    modal.value?.close();
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
+const savedId = ref(''),
+  kind = ref('Коэффициент'),
+  query = ref('');
+function record() {
+  try {
+    const before = number(f.mass),
+      after = number(f.finish);
+    if (!before || !f.product.trim() || !f.method.trim())
+      throw Error('Укажите продукт, условия и положительную исходную массу.');
+    const yieldPct = C.scale(100, before, after);
+    if (kind.value === 'Плотность' && (!after || !f.source.trim()))
+      throw Error('Нужны объём и источник измерения.');
+    const record = {
+      id: savedId.value || api.id(),
+      kind: kind.value,
+      fields: { ...f },
+      yieldPct,
+      density: after ? before / after : null,
+    };
+    if (
+      commit({
+        ...book.value,
+        records: [...book.value.records.filter((r: any) => r.id !== record.id), record],
+      })
+    )
+      savedId.value = '';
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
+function apply(row: any) {
+  if (row.kind === 'Плотность') {
+    tool.value = 'Единицы';
+    f.density = String(row.density);
+  } else {
+    tool.value = 'Цепочка обработки';
+    f.steps = String(row.yieldPct);
+    f.method = row.fields.method;
+  }
+  tab.value = 'Конвертер';
+}
+function del(key: string, id: string) {
+  if (confirm('Удалить выбранную запись?'))
+    commit({ ...book.value, [key]: book.value[key].filter((r: any) => r.id !== id) });
+}
+function transfer() {
+  try {
+    api.apply(
+      result.value.value,
+      tool.value,
+      tool.value === 'Цепочка обработки' ? f.method + ' · ' + f.steps + '%' : '',
+    );
+    modal.value?.close();
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
+async function menu() {
+  try {
+    dishes.value = await api.menu();
+    error.value = '';
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
+function downloadMenu() {
+  const doc = document.implementation.createHTMLDocument('Меню');
+  doc.documentElement.lang = 'ru';
+  const view = doc.createElement('meta');
+  view.name = 'viewport';
+  view.content = 'width=device-width, initial-scale=1';
+  doc.head.append(view);
+  for (const d of dishes.value) {
+    const article = doc.createElement('article');
+    for (const [tag, str] of [
+      ['small', d.category],
+      ['h2', d.name],
+      ['p', d.description],
+      ['p', d.weight + ' · ' + d.price],
+    ]) {
+      const el = doc.createElement(tag);
+      el.textContent = str;
+      article.append(el);
+    }
+    if (d.image) {
+      const img = doc.createElement('img');
+      img.src = d.image;
+      img.width = 220;
+      img.alt = d.name;
+      article.append(img);
+    }
+    doc.body.append(article);
+  }
+  const url = URL.createObjectURL(
+    new Blob(['<!doctype html>' + doc.documentElement.outerHTML], { type: 'text/html;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Меню.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+onMounted(() => {
+  modal.value?.showModal();
+  if (tab.value === 'Меню') menu();
+});
+</script>
+<template>
+  <dialog ref="modal" class="bureau-desk" @close="$emit('close')">
+    <header>
+      <h2>{{ tab }}</h2>
+      <button @click="modal?.close()">Закрыть</button>
+    </header>
+    <nav>
+      <button
+        v-for="name in [
+          'Конвертер',
+          ...(api.editing() ? ['Масштаб рецептуры'] : []),
+          'Справочники',
+          'Записная книжка',
+          'Меню',
+        ]"
+        @click="
+          tab = name;
+          error = '';
+          if (name === 'Меню') menu();
+        "
+      >
+        {{ name }}
+      </button>
+    </nav>
+    <section v-if="tab === 'Конвертер'">
+      <label>Найти инструмент<input v-model="search" type="search" /></label
+      ><label
+        >Инструмент<select aria-label="Инструмент" v-model="tool">
+          <option v-for="t in tools.filter((t) => t.toLowerCase().includes(search.toLowerCase()))">
+            {{ t }}
+          </option>
+        </select></label
+      >
+      <label
+        >{{
+          tool === 'Температура'
+            ? 'Температура'
+            : tool === 'Единицы'
+              ? 'Количество'
+              : tool === 'Производственная партия'
+                ? 'Масса изделия, г'
+                : tool === 'Пекарские проценты'
+                  ? f.reverse
+                    ? 'Масса теста, г'
+                    : 'Масса всей муки, г'
+                  : tool === 'Цепочка обработки' && f.reverse
+                    ? 'Готовый выход, г'
+                    : 'Исходная масса, г'
+        }}<input v-model="f.mass" inputmode="decimal"
+      /></label>
+      <template v-if="tool === 'Единицы'"
+        ><label v-for="key in ['from', 'to'] as const"
+          >{{ key === 'from' ? 'Из' : 'В'
+          }}<select v-model="f[key]">
+            <option v-for="(_, u) in C.measures">{{ u }}</option>
+          </select></label
+        ><label
+          >Плотность, г/мл (для перехода между массой и объёмом)<input
+            v-model="f.density"
+            inputmode="decimal" /></label
+        ><small>С плотностью результат приблизительный. US — жидкие меры, UK — имперские.</small></template
+      >
+      <label v-if="['Цепочка обработки', 'Производственная партия'].includes(tool)"
+        >Выход каждого этапа, % через «;» (рост допускается)<input v-model="f.steps"
+      /></label>
+      <label v-if="tool === 'Цепочка обработки'"
+        >Названия операций<input v-model="f.method" placeholder="Зачистка; жарка"
+      /></label>
+      <label v-if="tool === 'Пекарские проценты'"
+        >Ингредиенты через «;» (первой укажите воду)<input v-model="f.names" /></label
+      ><label v-if="tool === 'Пекарские проценты'"
+        >Вода и остальные ингредиенты, % от муки через «;»<input v-model="f.parts"
+      /></label>
+      <label v-if="['Цепочка обработки', 'Температура', 'Пекарские проценты'].includes(tool)"
+        ><input type="checkbox" v-model="f.reverse" />{{
+          tool === 'Температура' ? 'Из °F в °C' : 'Обратный расчёт'
+        }}</label
+      >
+      <label v-if="tool === 'Соль и сахар'"
+        >База процента<select v-model="f.base">
+          <option v-for="b in ['массы воды', 'массы продукта', 'массы муки', 'массы всей смеси']">
+            {{ b }}
+          </option>
+        </select></label
+      >
+      <label v-if="['Соль и сахар', 'Разбавление', 'Смешивание'].includes(tool)"
+        >Исходная доля, %<input v-model="f.percent" /></label
+      ><label v-if="tool === 'Смешивание'">Масса второго раствора, г<input v-model="f.second" /></label
+      ><label v-if="['Смешивание', 'Разбавление'].includes(tool)"
+        >{{ tool === 'Смешивание' ? 'Доля во втором растворе' : 'Целевая доля' }}, %<input v-model="f.other"
+      /></label>
+      <template v-if="tool === 'Производственная партия'"
+        ><label>Количество изделий<input v-model="f.units" /></label
+        ><label v-if="api.business()">Стоимость сырья, ₽/кг<input v-model="f.cost" /></label
+      ></template>
+      <template v-if="tool === 'Формы и противни'"
+        ><fieldset v-for="suffix in ['', '2']">
+          <legend>{{ suffix ? 'Новая форма' : 'Исходная форма' }}</legend>
+          <select v-model="f['shape' + suffix]">
+            <option value="round">Круглая</option>
+            <option value="rect">Прямоугольная</option></select
+          ><label
+            v-for="[key, label] in [
+              ['x', 'Диаметр / длина, см'],
+              ['y', 'Ширина прямоугольника, см'],
+              ['h', 'Высота заполнения, см'],
+              ['count', 'Количество форм'],
+            ]"
+            >{{ label }}<input v-model="f[key + suffix]"
+          /></label></fieldset
+      ></template>
+      <fieldset v-if="tool === 'Цепочка обработки' && api.editing()">
+        <legend>Дополнительная обработка ингредиента</legend>
+        <select v-model="selectedRow">
+          <option value="">Выберите ингредиент</option>
+          <option v-for="r in api.rows()" :value="r.id">{{ r.name }}</option></select
+        ><button @click="stages()">Закрепить этапы в рецепте</button
+        ><button @click="stages(true)">Снять этапы</button>
+      </fieldset>
+      <fieldset v-if="api.editing() && C.measures[result.unit] && result.value>0"><legend>Количество в рецептуре</legend><label>Ингредиент<select v-model="selectedRow"><option value="">Выберите строку</option><option v-for="r in api.rows()" :value="r.id">{{r.name}} · {{r.quantity}} {{r.unit}}</option></select></label><button :disabled="!selectedRow" @click="writeIngredient">Подставить количество в черновик</button></fieldset>
+      <output>{{ result.text }} {{ result.details }}</output
+      ><label>Заметка к результату<input v-model="f.label" /></label
+      ><button :disabled="!result.text" @click="keep">Записать расчёт</button
+      ><button
+        v-if="
+          api.editing() &&
+          !(tool === 'Цепочка обработки' && f.reverse) &&
+          result.unit === 'г' &&
+          result.value > 0
+        "
+        @click="transfer"
+      >
+        Внести в выход рецепта
+      </button>
+    </section>
+    <section v-if="tab === 'Масштаб рецептуры'">
+      <label
+        >Основа масштаба<select v-model="basis">
+          <option value="count">Порции / изделия</option>
+          <option value="raw">Общая масса сырья, г</option>
+          <option value="yield">Готовый выход, г</option>
+          <option value="serving">Масса порции, г</option>
+          <option v-for="r in api.rows()" :value="'row-' + r.id">{{ r.name }} ({{ r.unit }})</option>
+        </select></label
+      ><label>Новое количество<input v-model.number="target" type="number" min="0" step="any" /></label
+      ><input aria-label="Быстрый масштаб" type="range" min="1" max="1000" v-model.number="target" />
+      <p>{{ scaled.error }}</p>
+      <template v-if="!scaled.error"
+        ><p>
+          Порций {{ full(scaled.portions) }} · выход
+          {{ scaled.weight == null ? '—' : full(scaled.weight) + ' г' }}
+        </p>
+        <p v-if="scaled.cost != null">Продуктовая себестоимость партии {{ full(scaled.cost) }} ₽</p>
+        <p v-for="r in scaled.ingredients">
+          {{ r.name }} · {{ r.quantity == null ? '—' : full(r.quantity) }} {{ r.unit }}
+        </p>
+        <button @click="resize">Применить к черновику</button></template
+      >
+    </section>
+    <section v-if="tab === 'Справочники'">
+      <label
+        >Справочник<select v-model="kind" @change="savedId = ''">
+          <option>Коэффициент</option>
+          <option>Плотность</option>
+        </select></label
+      >
+      <label
+        v-for="[key, label] in [
+          ['product', 'Продукт'],
+          ['method', 'Обработка / условия измерения'],
+          ['mass', 'Исходная масса, г'],
+          ['finish', kind === 'Плотность' ? 'Объём, мл' : 'Конечная масса, г'],
+          ['temp', 'Температура, °C'],
+          ['minutes', 'Продолжительность, мин'],
+          ['note', 'Примечание'],
+          ['source', 'Источник'],
+        ]"
+        >{{ label }}<input v-model="f[key]" /></label
+      ><button @click="record">{{ savedId ? 'Сохранить изменения' : 'Добавить в справочник' }}</button>
+      <label>Поиск по справочнику<input v-model="query" /></label>
+      <article
+        v-for="r in book.records.filter(
+          (r: any) =>
+            r.kind === kind &&
+            (r.fields.product + r.fields.method).toLowerCase().includes(query.toLowerCase()),
+        )"
+        :key="r.id"
+      >
+        <b>{{ r.fields.product }} · {{ r.fields.method }}</b>
+        <p>
+          {{
+            kind === 'Плотность'
+              ? full(r.density) + ' г/мл · ' + r.fields.source
+              : 'Выход ' +
+                full(r.yieldPct) +
+                '% · потери ' +
+                full(Math.max(0, 100 - r.yieldPct)) +
+                '% · прирост ' +
+                full(Math.max(0, r.yieldPct - 100)) +
+                '%'
+          }}
+        </p>
+        <button @click="apply(r)">Применить</button
+        ><button
+          @click="
+            savedId = r.id;
+            Object.assign(f, r.fields);
+          "
+        >
+          Изменить</button
+        ><button @click="del('records', r.id)">Удалить</button>
+      </article>
+    </section>
+    <section v-if="tab === 'Записная книжка'">
+      <p v-if="!book.history.length">Сохранённые расчёты появятся здесь.</p>
+      <article v-for="r in [...book.history].sort((a, b) => Number(!!b.star) - Number(!!a.star))" :key="r.id">
+        <b>{{ r.tool }} · {{ r.text }}</b>
+        <p>{{ r.note }} · {{ new Date(r.time).toLocaleString('ru-RU') }}</p>
+        <button
+          @click="
+            tool = r.tool;
+            Object.assign(f, r.fields);
+            tab = 'Конвертер';
+          "
+        >
+          Повторить</button
+        ><button
+          @click="
+            commit({
+              ...book,
+              history: book.history.map((v: any) => (v.id === r.id ? { ...v, star: !v.star } : v)),
+            })
+          "
+        >
+          {{ r.star ? 'Из избранного' : 'В избранное' }}</button
+        ><button @click="del('history', r.id)">Удалить</button>
+      </article>
+    </section>
+    <section v-if="tab === 'Меню'">
+      <p v-if="!dishes.length">Опубликуйте блюдо в меню из его редактора в режиме «Для бизнеса».</p>
+      <article v-for="d in dishes">
+        <small>{{ d.category }}</small>
+        <h3>{{ d.name }}</h3>
+        <img v-if="d.image" loading="lazy" :src="d.image" :alt="d.name" width="160" />
+        <p>{{ d.description }}</p>
+        <b>{{ d.weight }} · {{ d.price }}</b>
+      </article>
+      <button :disabled="!dishes.length" @click="downloadMenu">Скачать гостевое меню</button>
+    </section>
+    <p role="alert">{{ error }}</p>
+  </dialog>
+</template>
+<style scoped>
+.bureau-desk {
+  width: min(42rem, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--text, inherit);
+  background: var(--surface, Canvas);
+  border: 1px solid currentColor;
+  border-radius: 16px;
+  padding: 1.2rem;
+}
+.bureau-desk header,
+.bureau-desk nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.bureau-desk header {
+  justify-content: space-between;
+}
+.bureau-desk section,
+.bureau-desk label {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.75rem 0;
+}
+.bureau-desk input,
+.bureau-desk select {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bureau-desk output {
+  font-size: 1.2rem;
+  font-weight: bold;
+}
+.bureau-desk article {
+  padding: 0.75rem 0;
+  border-top: 1px solid currentColor;
+}
+</style>

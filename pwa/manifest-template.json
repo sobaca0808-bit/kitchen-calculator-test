@@ -1,6 +1,6 @@
 {
-  "name": "СИНТЕЗ МЕРЫ",
-  "short_name": "Синтез меры",
+  "name": "Кухонное бюро — Синтез Меры",
+  "short_name": "Кухонное бюро",
   "lang": "ru",
   "description": "Рецепты, себестоимость и расходы заведения на вашем устройстве.",
   "start_url": "./?source=pwa",
@@ -10,28 +10,16 @@
   "theme_color": "#0d141c",
   "icons": [
     {
-      "src": "icons/sintez/icon-192.png",
+      "src": "icons/bureau-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/sintez/icon-512.png",
+      "src": "icons/bureau-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "icons/sintez/icon-maskable-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "icons/sintez/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }

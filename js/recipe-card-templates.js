@@ -11,7 +11,7 @@
   const money = value => !Number.isFinite(value) ? 'Значение слишком велико' : rubles.format(value);
 
   function ingredient(row) {
-    return `${esc(row.name)}${row.isPrep ? '<span class="prep-label">Полуфабрикат</span>' : ''}${row.note ? `<div class="card-text ingredient-note">${esc(row.note)}</div>` : ''}`;
+    return `${esc(row.name)}${row.estimatedMass ? '<small> · Масса рассчитана по партии</small>' : ''}${row.isPrep ? '<span class="prep-label">Полуфабрикат</span>' : ''}${row.note ? `<div class="card-text ingredient-note">${esc(row.note)}</div>` : ''}`;
   }
   function attributes(row) {
     return `data-ingredient-id="${esc(row.id)}" data-ref-id="${esc(row.refId || '')}"`;

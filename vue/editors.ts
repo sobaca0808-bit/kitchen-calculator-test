@@ -68,6 +68,7 @@ function CatalogForm(ctx:EditorContext, packaging:boolean) {
     h('div',{class:'product-grid'},grid),h('div',{id:'base-price',class:'base-price',...finance}),
     packaging ? help('Метры пересчитываются в сантиметры, килограммы — в граммы, литры — в миллилитры. Разные виды единиц между собой не смешиваются.')
     : h('details',{class:'recipe-note'},[h('summary','Масса штуки, коэффициент объёма и заметка'),h('div',{class:'product-grid',style:{marginTop:'14px'}},[
+      label('Фактическое число штук в партии',numeric(ctx,'packPieces',d.packPieces,'Для веса или объёма')),
       label('Масса одной штуки, г',numeric(ctx,'massPerPiece',d.massPerPiece)),
       label('Коэффициент массы, г на 1 мл',numeric(ctx,'gramsPerMl',d.gramsPerMl)),
       label('Заметка',area(note,d.note),{class:'full'})]),
@@ -102,7 +103,7 @@ function RecipeForm(ctx:EditorContext) {
 
 interface RowContext {
   row: Row
-  reference?: {name:string; type?:string; massPerPiece?:number}
+  reference?: {name:string; type?:string; massPerPiece?:number; packPieces?:number}
   rawMass: number | null
   home: boolean
   units: Options
@@ -127,7 +128,7 @@ const IngredientRow = defineComponent({
           class:'ingredient-search',id:'search-'+row.id,role:'combobox','aria-autocomplete':'list','aria-expanded':'false',
           'aria-controls':'options-'+row.id,autocomplete:'off',placeholder:'Начните вводить название…',value:reference?.name || ''
         })]),h('div',{id:'options-'+row.id,class:'suggestions',role:'listbox',hidden:true}),
-        reference && h('span',{class:'ingredient-tag'},(prep?'Полуфабрикат · готовая масса':'Продукт')+(reference.massPerPiece?' · '+format(reference.massPerPiece)+' г/шт.':''))]),
+        reference && h('span',{class:'ingredient-tag'},(prep?'Полуфабрикат · готовая масса':'Продукт')+(reference.packPieces?' · среднее по партии':reference.massPerPiece?' · '+format(reference.massPerPiece)+' г/шт.':''))]),
         cell(prep?'Готовая масса':'Исходное кол-во',number('qty',row.quantity)),
         cell('Ед.',select('unit-'+row.id,row.unit,prep?units(ctx.units).filter(([key])=>key==='g'||key==='kg'):units(ctx.units))),
         h('div',{class:'item-cost','data-finance-only':'',id:'cost-'+row.id},[h('span','Стоимость'),'—']),

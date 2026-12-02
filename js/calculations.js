@@ -56,6 +56,14 @@
     if (!source || !valid(quantity)) return null;
     const amount = finiteOrNull(quantity * source.factor);
     if (amount === null || source.base === targetBase) return amount;
+    if (fromUnit === 'pcs' && Object.hasOwn(product,'packPieces')) {
+      const pack = units[product.unit];
+      if (!positive(product.packPieces) || !positive(product.packQuantity) || !pack || pack.base==='pcs') return null;
+      const measured = quantity * (product.packQuantity * pack.factor / product.packPieces);
+      if (targetBase === pack.base) return finiteOrNull(measured);
+      if (!positive(product.gramsPerMl)) return null;
+      return finiteOrNull(pack.base==='ml' ? measured * product.gramsPerMl : measured / product.gramsPerMl);
+    }
     const coefficients = { g: 1, ml: positive(product.gramsPerMl) ? product.gramsPerMl : null,
       pcs: positive(product.massPerPiece) ? product.massPerPiece : null };
     if (!coefficients[source.base] || !coefficients[targetBase]) return null;
@@ -114,7 +122,8 @@
           const amount = convertProductQuantity(product, row.quantity, row.unit, basePrice.unit);
           if (valid(row.quantity) && amount === null) rowIssues.push('Единицы несовместимы: задайте массу штуки или коэффициент г/мл.');
           if (basePrice.value !== null && amount !== null) {
-            const cost = finiteOrNull(basePrice.value * amount);
+            const cost = finiteOrNull(row.unit==='pcs' && positive(product.packPieces)
+              ? row.quantity * (product.price / product.packPieces) : basePrice.value * amount);
             if (cost === null) rowIssues.push('Слишком большая стоимость.');
             else knownCost = cost;
           }
@@ -149,6 +158,10 @@
         } else {
           rowIssues.push('Выберите продукт или полуфабрикат.');
         }
+        if(row.processing && massGrams!==null){
+          try{massGrams=processing(massGrams,row.processing.stages);}
+          catch{massGrams=null;rowIssues.push('Некорректная последовательность обработки.');}
+        }
         return { knownCost, complete: rowIssues.length === 0, issues: rowIssues.map(issue => label + ': ' + issue), massGrams };
       });
       let knownCost = 0;
@@ -176,7 +189,46 @@
     return calculate(recipeId, new Set());
   }
 
-  const api = { units, parseNumber, syncLoss, lossFromOutput, productBasePrice, convertProductQuantity, wouldCreateCycle, createRecipeLookup, calcRecipe };
+  // Converter units are independent of the identifiers supported in legacy ingredient rows.
+  const measures = Object.freeze({
+    'мг':['g',.001],'г':['g',1],'кг':['g',1000],'унция':['g',28.349523125],'фунт':['g',453.59237],
+    'мл':['ml',1],'л':['ml',1000],
+    ...Object.fromEntries(Object.entries({'US':3785.411784,'UK':4546.09}).flatMap(([system,gallon])=>
+      Object.entries({галлон:1,кварта:1/4,пинта:1/8,чашка:1/16,'ст. ложка':1/256,'ч. ложка':1/768}).map(([name,k])=>[name+' '+system,['ml',gallon*k]]))),
+    'ст. ложка (метр.)':['ml',15],'ч. ложка (метр.)':['ml',5],'чашка (метр.)':['ml',250]
+  });
+  function amount(value, nonzero=false) {
+    const n=parseNumber(value);
+    if(n===null || (nonzero && n===0))throw Error(nonzero?'Требуется число больше нуля.':'Заполните числовое поле.');
+    return n;
+  }
+  function finite(value){if(!Number.isFinite(value))throw Error('Результат выходит за диапазон.');return value;}
+  function convert(value,from,to,density){
+    const source=measures[from],target=measures[to];
+    if(!Array.isArray(source)||!Array.isArray(target))throw Error('Выберите единицу измерения.');
+    let n=amount(value)*source[1];
+    if(source[0]!==target[0])n=source[0]==='ml'?n*amount(density,true):n/amount(density,true);
+    return finite(n/target[1]);
+  }
+  function processing(mass,yields,reverse=false){
+    const factor=yields.reduce((f,y)=>finite(f*amount(y)/100),1);
+    return finite(reverse?amount(mass)/amount(factor,true):amount(mass)*factor);
+  }
+  function baker(base,percentages,reverse=false){
+    const parts=percentages.map(v=>amount(v)/100), ratio=1+parts.reduce((s,n)=>s+n,0);
+    const flour=reverse?amount(base)/ratio:amount(base);
+    return {flour,total:finite(flour*ratio),ingredients:parts.map(p=>finite(p*flour))};
+  }
+  function fraction(n){n=amount(n);if(n>100)throw Error('Массовая доля должна быть от 0 до 100%.');return n/100;}
+  function mix(m1,p1,m2,p2){const a=amount(m1),b=amount(m2);return finite(100*(a*fraction(p1)+b*fraction(p2))/amount(a+b,true));}
+  function dilute(mass,initial,target){const a=fraction(initial),b=fraction(target);if(!b||b>a)throw Error('Конечная концентрация должна быть положительной и не выше исходной.');return finite(amount(mass)*(a/b-1));}
+  function panVolume(shape,a,b,h,count){
+    const x=amount(a,true);return finite((shape==='round'?Math.PI*(x/2)**2:x*amount(b,true))*amount(h,true)*amount(count,true));
+  }
+  function scale(value,oldBase,newBase){return finite(amount(value)*amount(newBase)/amount(oldBase,true));}
+  function temperature(value,from){const s=String(value).trim().replace(',','.');if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s))throw Error('Введите температуру.');return finite(from==='C'?Number(s)*9/5+32:(Number(s)-32)*5/9);}
+
+  const api = { measures, convert, processing, baker, fraction, mix, dilute, panVolume, scale, temperature, units, parseNumber, syncLoss, lossFromOutput, productBasePrice, convertProductQuantity, wouldCreateCycle, createRecipeLookup, calcRecipe };
   root.KitchenCalc = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

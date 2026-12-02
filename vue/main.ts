@@ -14,3 +14,11 @@ Object.assign(globalThis, {
   KitchenVueVersion: version,
 })
 installShell()
+
+import {createApp} from 'vue'
+import BureauTools from './BureauTools.vue'
+Object.assign(globalThis,{KitchenOpenDesk(entry:string){
+  const host=document.createElement('div');document.body.append(host)
+  const app=createApp(BureauTools,{entry,onClose:()=>{app.unmount();host.remove()}})
+  app.mount(host)
+}})

@@ -43,6 +43,69 @@
   const isCatalog = () => section === 'products' || section === 'packaging';
   const editingRecipe = () => draft && !isCatalog() && !(section === 'dish' && viewing);
 
+  // Converter and guest publications use the same validated snapshot as the recipe editor.
+  globalThis.KitchenBureauDesk = {
+    editing:()=>editingRecipe() && isProfessionalMode(),
+    book:()=>clone(state.bureauBook || {records:[{id:'water-20',kind:'Плотность',density:0.9982,fields:{product:'Вода',method:'Чистая вода при 20 °C, атмосферное давление',mass:'998.2',finish:'1000',temp:'20',minutes:'',source:'IAPWS-95, округлённое значение',note:''}}],history:[]}),
+    save(book){
+      if(!persist({...state,bureauBook:clone(book)},'Расчёт сохранён.'))throw Error($('#message').textContent);
+    },
+    apply(value,tool,steps){
+      if(!editingRecipe()||!Number.isFinite(value)||value<=0)throw Error('Откройте редактирование рецепта.');
+      const field=$(section==='prep'?'#actualYield':'#dish-yield');
+      field.value=String(value);field.dispatchEvent(new Event('input',{bubbles:true}));
+      if(steps){draft.processingNote=steps;markDirty();}
+    },
+    id:()=>uid("bureau"),
+    business:isBusinessMode,
+    rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
+    setIngredient(id,value,unit){
+      if(!editingRecipe()||errors.size||photoEditor?.busy)throw Error('Проверьте поля редактора.');
+      const row=draft.ingredients.find(r=>r.id===id);
+      if(!row||!C.measures[unit]||!(value>0))throw Error('Выберите ингредиент и положительный результат.');
+      const [base,factor]=C.measures[unit],target=C.units[row.unit];
+      const product=libraryIndex().byId.get(row.refId)||{};
+      const converted=C.convertProductQuantity(product,value*factor,base,target.base);
+      if(converted==null)throw Error('В карточке продукта не задан коэффициент для этих единиц.');
+      const change=C.scale(converted,target.factor,1);
+      if(row.outputGrams!=null && !(row.quantity>0))throw Error('Уточните исходное количество для пересчёта выхода.');
+      if(row.outputGrams!=null)row.outputGrams=C.scale(row.outputGrams,row.quantity,change);
+      row.quantity=change;markDirty();renderEditor();
+    },
+    stages(id,stages,name){
+      if(!editingRecipe())throw Error('Откройте редактирование рецепта.');
+      const row=draft.ingredients.find(r=>r.id===id);if(!row)throw Error('Выберите ингредиент.');
+      C.processing(1,stages);if(stages.length)row.processing={stages:[...stages],name:String(name)};else delete row.processing;
+      markDirty();updateRecipeSummary();
+    },
+    scale(basis,target,apply){
+      if(!editingRecipe()||errors.size||photoEditor?.busy||backupBusy)throw Error('Проверьте поля редактора.');
+      const lookup=C.createRecipeLookup(state);lookup.recipes.set(draft.id,draft);
+      const n=draft.portions||1,calc=C.calcRecipe(state,draft.id,lookup);
+      const weight=draft.actualYield??calc.massGrams;
+      const raw=draft.ingredients.map(row=>{const product=lookup.products.get(row.refId);
+        return product?C.convertProductQuantity(product,row.quantity,row.unit,'g'):C.units[row.unit]?.base==='g'&&row.quantity!=null?row.quantity*C.units[row.unit].factor:null});
+      const original=basis==='raw'?(raw.every(Number.isFinite)?raw.reduce((a,b)=>a+b,0):null):basis==='yield'?weight:basis==='serving'?(weight==null?null:weight/n):basis==='count'?n:draft.ingredients.find(r=>'row-'+r.id===basis)?.quantity;
+      if(!(target>0)||!(original>0))throw Error('Для этой базы нужны известные положительные количества.');
+      const factor=C.scale(1,original,target),times=v=>v==null?null:C.scale(v,1,factor);
+      const ingredients=draft.ingredients.map(row=>({...row,quantity:times(row.quantity),outputGrams:times(row.outputGrams)}));
+      const portions=basis==='serving'?n:times(n),actualYield=times(draft.actualYield);
+      if(apply){Object.assign(draft,{ingredients,actualYield});if(section==='dish')draft.portions=portions;markDirty();renderEditor();}
+      return {portions,weight:times(weight),cost:isBusinessMode()&&calc.complete?times(calc.knownCost):null,ingredients:ingredients.map(row=>({name:libraryIndex().byId.get(row.refId)?.name,quantity:row.quantity,unit:C.units[row.unit]?.label}))};
+    },
+    async menu(){
+      const items=[],lookup=C.createRecipeLookup(state);
+      for(const r of state.recipes.filter(r=>r.type==='dish'&&r.menu?.published===true)){
+        const weight=r.actualYield??C.calcRecipe(state,r.id,lookup).massGrams;
+        const id=Photos.ids(r).find(Boolean);
+        let image='';
+        if(id){const record=await Photos.get(id);image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фотографию.'));reader.readAsDataURL(record.blob);});}
+        items.push({name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
+      }
+      return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.name.localeCompare(b.name,'ru'));
+    }
+  };
+
   function message(text, error = false) {
     const el = $('#message'); el.textContent = text; el.className = error ? 'error' : ''; el.hidden = false;
   }
@@ -560,13 +623,30 @@
       <label>${hideMoney()?'Единица продукта':'Единица упаковки'}<select id="product-unit">${unitOptions(draft.unit)}</select></label>
       </div><div id="base-price" class="base-price" data-finance-only></div>
       <details class="recipe-note"><summary>Масса штуки, коэффициент объёма и заметка</summary><div class="product-grid" style="margin-top:14px">
+      <label>Фактическое число штук в партии${numericInput('packPieces',draft.packPieces,'Для веса или объёма')}</label>
       <label>Масса одной штуки, г${numericInput('massPerPiece',draft.massPerPiece)}</label>
       <label>Коэффициент массы, г на 1 мл${numericInput('gramsPerMl',draft.gramsPerMl)}</label>
       <label class="full">Заметка<textarea id="product-note">${esc(draft.note)}</textarea></label></div><p class="field-help">Объём не переводится в массу без вашего коэффициента. Масса штуки нужна для подсчёта веса, например, булочки.</p></details><p id="form-error" class="inline-error" role="status"></p></div>` + actions(false);
     bindCommon();
+    const densities=globalThis.KitchenBureauDesk.book().records.filter(r=>r.kind==='Плотность'&&r.density>0);
+    if(densities.length){
+      const label=document.createElement('label'),select=document.createElement('select');label.textContent='Подставить измеренную плотность';
+      select.add(new Option('Выберите источник',''));for(const r of densities)select.add(new Option(r.fields.product+' · '+r.fields.method+' · '+r.fields.source,String(r.density)));
+      select.onchange=()=>{if(select.value){const field=$('#gramsPerMl');field.value=select.value;field.dispatchEvent(new Event('input',{bubbles:true}));}};
+      label.append(select);$('#gramsPerMl').closest('label').after(label);
+    }
     $('#aliases').addEventListener('input',e => {draft.aliases = e.target.value;markDirty();});
     $('#product-note').addEventListener('input',e => {draft.note = e.target.value;markDirty();});
     $('#product-unit').addEventListener('change',e => {draft.unit = e.target.value;markDirty();updateProductSummary();});
+    $('#packPieces').addEventListener('input',e=>{
+      const parsed=numeric(e.target,{positive:true});
+      if(parsed.ok){
+        if(parsed.value===null) delete draft.packPieces;
+        else if(!Number.isSafeInteger(parsed.value)) {errors.set('packPieces','Укажите целое число штук.');invalidValues.set('packPieces',e.target.value);}
+        else draft.packPieces=parsed.value;
+      }
+      markDirty();updateProductSummary();
+    });
     for (const key of ['price','packQuantity','massPerPiece','gramsPerMl']) {
       $('#'+key).addEventListener('input',e => {
         const parsed = numeric(e.target,{positive:key !== 'price'}); if (parsed.ok) draft[key] = parsed.value;
@@ -580,6 +660,13 @@
     const price = C.productBasePrice(draft);
     const label = price.value == null ? 'Нет цены или количества упаковки' : `${money(price.value)} / ${C.units[price.unit].label}`;
     $('#base-price').innerHTML = `Цена за базовую единицу<strong>${esc(label)}</strong>${price.value !== null && price.unit === 'g' ? `<small>${money(price.value*1000)} / кг</small>` : ''}`;
+    if(draft.packPieces>0 && draft.packQuantity>0 && draft.unit!=='pcs'){
+      const unit=C.units[draft.unit];
+      const amount=draft.packQuantity*unit.factor/draft.packPieces;
+      const line=document.createElement('small');
+      line.textContent='Среднее по партии: '+num(amount,4)+' '+C.units[unit.base].label+'/шт.'+(draft.price!=null?' · '+money(draft.price/draft.packPieces)+'/шт.':'');
+      $('#base-price').append(line);
+    }
     $('#form-error').textContent = [...errors.values()][0] || '';
   }
   function renderPackaging() {
@@ -619,6 +706,22 @@
       $('#cooking-minutes').addEventListener('input',event=>{const parsed=numeric(event.target);if(parsed.ok){try{const value=Home.timing(parsed.value);if(value===null)delete draft.cookingMinutes;else draft.cookingMinutes=value;}catch(error){errors.set('cooking-minutes',error.message);invalidValues.set('cooking-minutes',event.target.value);event.target.setAttribute('aria-invalid','true');}}markDirty();updateRecipeSummary();});
     }
     bindCommon(); renderRows();
+    if(isProfessionalMode()&&globalThis.KitchenOpenDesk){
+      const tools=document.createElement('button');tools.type='button';tools.textContent='Конвертер рецептуры';
+      tools.onclick=()=>globalThis.KitchenOpenDesk('Конвертер');$('#ingredients').before(tools);
+      if(section==='dish'&&isBusinessMode()){
+        const group=document.createElement('fieldset');
+        group.innerHTML='<legend>Электронное меню</legend>';
+        for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['published','Опубликовать в меню']]){
+          const label=document.createElement('label'),input=document.createElement('input');label.textContent=title;
+          input.type=key==='published'?'checkbox':'text';input.maxLength=1000;
+          if(key==='published')input.checked=draft.menu?.published===true;else input.value=draft.menu?.[key]||'';
+          input.oninput=()=>{draft.menu={...draft.menu,[key]:key==='published'?input.checked:input.value};markDirty();};
+          label.append(input);group.append(label);
+        }
+        $('#technology').closest('label').after(group);
+      }
+    }
     if(section==='dish'&&!vueEditors){
       const preview=document.createElement('div');preview.id='expenses-preview';
       $('#profitability-preview').after(preview);
@@ -674,7 +777,7 @@
         home:isHomeMode(),units:C.units,format:num,numericText:(id,value)=>invalidValues.has(id)?invalidValues.get(id):num(value,8),bind:()=>bindRow(row)})));
     }else $('#ingredients').innerHTML = draft.ingredients.map(row => {
       const ref = findRef(row.refId), prep = ref?.type === 'prep', processable = !prep && ['g','kg'].includes(row.unit);
-      return `<div class="ingredient-row" data-row="${esc(row.id)}"><div class="autocomplete"><label><span class="sr-only">Продукт или полуфабрикат</span><input class="ingredient-search" id="search-${row.id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="options-${row.id}" autocomplete="off" placeholder="Начните вводить название…" value="${esc(ref?.name || '')}"></label><div id="options-${row.id}" class="suggestions" role="listbox" hidden></div>${ref ? `<span class="ingredient-tag">${prep ? 'Полуфабрикат · готовая масса' : 'Продукт'}${ref.massPerPiece ? ' · '+esc(num(ref.massPerPiece))+' г/шт.' : ''}</span>` : ''}</div>
+      return `<div class="ingredient-row" data-row="${esc(row.id)}"><div class="autocomplete"><label><span class="sr-only">Продукт или полуфабрикат</span><input class="ingredient-search" id="search-${row.id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="options-${row.id}" autocomplete="off" placeholder="Начните вводить название…" value="${esc(ref?.name || '')}"></label><div id="options-${row.id}" class="suggestions" role="listbox" hidden></div>${ref ? `<span class="ingredient-tag">${prep ? 'Полуфабрикат · готовая масса' : 'Продукт'}${ref.packPieces ? ' · среднее по партии' : ref.massPerPiece ? ' · '+esc(num(ref.massPerPiece))+' г/шт.' : ''}</span>` : ''}</div>
       <label><span>${prep ? 'Готовая масса' : 'Исходное кол-во'}</span>${numericInput('qty-'+row.id,row.quantity)}</label>
       <label><span>Ед.</span><select id="unit-${row.id}">${prep ? ['g','kg'].map(u => `<option value="${u}" ${row.unit === u ? 'selected' : ''}>${C.units[u].label}</option>`).join('') : unitOptions(row.unit)}</select></label>
       <div class="item-cost" data-finance-only id="cost-${row.id}"><span>Стоимость</span>—</div><button class="remove-row" aria-label="Удалить строку ${esc(ref?.name || 'ингредиента')}" title="Удалить строку">×</button>
