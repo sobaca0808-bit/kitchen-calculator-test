@@ -177,8 +177,11 @@
     if(input.bureauBook!==undefined){
       const book=input.bureauBook;object(book,'Записная книжка');
       if(!Array.isArray(book.records)||!Array.isArray(book.history))fail('Проверьте справочник и историю расчётов.');
+      const recordIds=new Set();
       for(const row of [...book.records,...book.history]){
         object(row,'Запись бюро');text(row.id,'Идентификатор записи',true,200);object(row.fields,'Параметры записи');
+        if(recordIds.has(row.id))fail('Повторяющийся идентификатор записи бюро.');
+        recordIds.add(row.id);
         if(!Object.values(row.fields).every(v=>['string','number','boolean'].includes(typeof v)))fail('Проверьте параметры записи.');
       }
       for(const r of book.records){
@@ -303,6 +306,12 @@
             object(row.processing,prefix);
             if(!Array.isArray(row.processing.stages)||row.processing.stages.length>100||!row.processing.stages.every(v=>Number.isFinite(v)&&v>=0))fail(prefix+': проверьте этапы обработки.');
             text(row.processing.name,prefix);
+            if(row.processing.profileId!==undefined){
+              text(row.processing.profileId,prefix,true,200);
+              if(row.processing.productId!==row.refId || !(row.processing.stages.length===1 && row.processing.stages[0]>0) ||
+                 !Number.isSafeInteger(row.processing.revision)||row.processing.revision<1 || row.lossPercent!=null || row.outputGrams!=null)
+                fail(prefix+': несовместимый снимок технологического профиля.');
+            }
           }
           return extensions(row,['id','refId','quantity','unit','lossPercent','outputGrams','note'],{
             id: id(row.id, prefix + ', id'),

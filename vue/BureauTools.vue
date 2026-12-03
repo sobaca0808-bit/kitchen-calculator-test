@@ -47,6 +47,7 @@ const f = reactive({
   y2: '30',
   h2: '5',
   count2: '1',
+  productId:'',title:'',doneness:'',
   method: '',
   product: '',
   finish: '600',
@@ -185,6 +186,15 @@ function applyPackageQuantity() {
     error.value = e.message;
   }
 }
+const profileId=ref(''), profileGrams=ref(''), profileDirection=ref('raw');
+const profilesForRow=computed(()=>{
+  const id=api.rows().find((r:any)=>r.id===selectedRow.value)?.refId;
+  return book.value.records.filter((p:any)=>id && p.kind==='Коэффициент' && p.fields.productId===id);
+});
+function attachProfile(){
+  try{api.attachProfile(selectedRow.value,profileId.value,profileGrams.value,profileDirection.value==='finished');modal.value?.close()}
+  catch(e:any){error.value=e.message}
+}
 function writeIngredient(){
   try{api.setIngredient(selectedRow.value,result.value.value,result.value.unit);modal.value?.close()}
   catch(e:any){error.value=e.message}
@@ -217,7 +227,10 @@ function record() {
     const yieldPct = C.scale(100, before, after);
     if (kind.value === 'Плотность' && (!after || !f.source.trim()))
       throw Error('Нужны объём и источник измерения.');
+    const previous=book.value.records.find((r:any)=>r.id===savedId.value);
+    if(f.productId && kind.value==='Коэффициент' && !after)throw Error('Укажите положительный выход профиля.');
     const record = {
+      revision:(previous?.revision||0)+1,
       id: savedId.value || api.id(),
       kind: kind.value,
       fields: { ...f },
@@ -247,6 +260,7 @@ function apply(row: any) {
   tab.value = 'Конвертер';
 }
 function del(key: string, id: string) {
+  if(key==='records' && api.profileInUse(id)){error.value='Профиль используется в рецептуре.';return;}
   if (confirm('Удалить выбранную запись?'))
     commit({ ...book.value, [key]: book.value[key].filter((r: any) => r.id !== id) });
 }
@@ -440,6 +454,15 @@ onMounted(() => {
         ><button @click="stages(true)">Снять этапы</button>
       </fieldset>
       <fieldset v-if="api.editing() && C.measures[result.unit] && result.value>0"><legend>Количество в рецептуре</legend><label>Ингредиент<select v-model="selectedRow"><option value="">Выберите строку</option><option v-for="r in api.rows()" :value="r.id">{{r.name}} · {{r.quantity}} {{r.unit}}</option></select></label><button :disabled="!selectedRow" @click="writeIngredient">Подставить количество в черновик</button></fieldset>
+      <fieldset v-if="api.editing() && tool==='Цепочка обработки' && selectedRow">
+        <legend>Профиль продукта</legend>
+        <template v-if="profilesForRow.length">
+          <label>Технологический профиль<select v-model="profileId"><option value="">Выберите профиль</option><option v-for="p in profilesForRow" :key="p.id" :value="p.id">{{p.fields.title||p.fields.method}} · {{p.fields.doneness}} · v{{p.revision||1}}</option></select></label>
+          <label>Количество относится к<select v-model="profileDirection"><option value="raw">Сырью</option><option value="finished">Готовому продукту</option></select></label>
+          <label>Масса для профиля, г<input v-model="profileGrams" inputmode="decimal"></label>
+          <button :disabled="!profileId || !profileGrams" @click="attachProfile">Внести профиль и массу в строку</button>
+        </template><p v-else>Добавьте измерение для этого продукта в справочник коэффициентов.</p>
+      </fieldset>
       <output>{{ result.text }} {{ result.details }}</output
       ><label>Заметка к результату<input v-model="f.label" /></label
       ><button :disabled="!result.text" @click="keep">Записать расчёт</button
@@ -486,6 +509,10 @@ onMounted(() => {
           <option>Плотность</option>
         </select></label
       >
+      <label>Продукт из библиотеки<select v-model="f.productId" @change="f.product=api.products().find((p:any)=>p.id===f.productId)?.name||f.product"><option value="">Общая запись</option><option v-for="p in api.products()" :value="p.id" :key="p.id">{{p.name}}</option></select></label>
+      <template v-if="kind==='Коэффициент'"><label>Название профиля<input v-model="f.title"></label>
+        <label>Прожарка<select v-model="f.doneness"><option value="">Не применяется</option><option v-for="d in ['Rare','Medium','Well Done']">{{d}}</option></select></label></template>
+      <datalist id="bureau-methods"><option v-for="m in ['Гриль','Сковорода','Пар','Пароконвектомат','Варка','Запекание','Жарка']">{{m}}</option></datalist>
       <label
         v-for="[key, label] in [
           ['product', 'Продукт'],
@@ -497,7 +524,7 @@ onMounted(() => {
           ['note', 'Примечание'],
           ['source', 'Источник'],
         ]"
-        >{{ label }}<input v-model="f[key]" /></label
+        >{{ label }}<input :list="key==='method'?'bureau-methods':undefined" v-model="f[key]" /></label
       ><button @click="record">{{ savedId ? 'Сохранить изменения' : 'Добавить в справочник' }}</button>
       <label>Поиск по справочнику<input v-model="query" /></label>
       <article
@@ -508,7 +535,7 @@ onMounted(() => {
         )"
         :key="r.id"
       >
-        <b>{{ r.fields.product }} · {{ r.fields.method }}</b>
+        <b>{{ r.fields.title || r.fields.product }} · {{ r.fields.method }} {{ r.fields.doneness }}</b>
         <p>
           {{
             kind === 'Плотность'
@@ -530,7 +557,7 @@ onMounted(() => {
           "
         >
           Изменить</button
-        ><button @click="del('records', r.id)">Удалить</button>
+        ><button @click="savedId='';Object.assign(f,r.fields);f.title=(r.fields.title||r.fields.method)+' (копия)'">Копировать</button><button @click="del('records', r.id)">Удалить</button>
       </article>
     </section>
     <section v-if="tab === 'Записная книжка'">

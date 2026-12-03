@@ -45,6 +45,23 @@
 
   // Converter and guest publications use the same validated snapshot as the recipe editor.
   globalThis.KitchenBureauDesk = {
+    products:()=>state.products.map(({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})=>
+      ({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})),
+    profileInUse:id=>[...state.recipes,...(editingRecipe()?[draft]:[])].some(r=>r.ingredients.some(i=>i.processing?.profileId===id)),
+    attachProfile(rowId, profileId, grams, finished) {
+      if(!editingRecipe() || errors.size || photoEditor?.busy)throw Error('Проверьте поля редактора.');
+      const row=draft.ingredients.find(r=>r.id===rowId);
+      const profile=state.bureauBook?.records.find(r=>r.id===profileId);
+      if(!row || !profile || profile.kind!=='Коэффициент' || profile.fields.productId!==row.refId)
+        throw Error('Выберите профиль исходного продукта этой строки.');
+      const factor=C.scale(profile.yieldPct,100,1);
+      const result=C.batchYield(grams,factor,finished);
+      row.unit='g';row.quantity=result.raw;row.lossPercent=null;row.outputGrams=null;
+      row.processing={profileId,productId:row.refId,revision:profile.revision||1,
+        name:[profile.fields.title||profile.fields.product,profile.fields.method,profile.fields.doneness].filter(Boolean).join(' · '),
+        stages:[profile.yieldPct]};
+      markDirty();renderEditor();
+    },
     productEditing:()=>section==='products' && !!draft && isBusinessMode(),
     applyProduct(value,unit,density){
       const target=C.units[draft?.unit],measure=C.measures[unit];
@@ -67,7 +84,7 @@
     },
     id:()=>uid("bureau"),
     business:isBusinessMode,
-    rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
+    rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,refId:row.refId,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
     setIngredient(id,value,unit){
       if(!editingRecipe()||errors.size||photoEditor?.busy)throw Error('Проверьте поля редактора.');
       const row=draft.ingredients.find(r=>r.id===id);
@@ -819,6 +836,10 @@
     const el = $(`[data-row="${row.id}"]`);
     const quantity = $('#qty-'+row.id), unit = $('#unit-'+row.id), loss = $('#loss-'+row.id), output = $('#output-'+row.id);
     quantity.setAttribute('aria-label','Количество ингредиента');unit.setAttribute('aria-label','Единица ингредиента');
+    if(row.processing?.profileId){
+      if(loss)loss.disabled=true;
+      if(output)output.disabled=true;
+    }
     function derived(field, value) {field.value = num(value,8);errors.delete(field.id);invalidValues.delete(field.id);field.removeAttribute('aria-invalid');field.setCustomValidity('');}
     function syncProcessing(source) {
       const raw = rawMass(row);
@@ -888,14 +909,14 @@
     }
     function choose(index) {
       const ref = options[index]; if(!ref) return;
-      row.refId = ref.id; row.lossPercent = null;row.outputGrams = null;
+      row.refId = ref.id; delete row.processing; row.lossPercent = null;row.outputGrams = null;
       if(ref.type === 'prep') { if(!['g','kg'].includes(row.unit)) row.unit = 'g'; }
       else if(C.convertProductQuantity(ref,1,row.unit,C.units[ref.unit].base) == null) row.unit = ref.unit;
       for(const key of errors.keys()) if(key.endsWith(row.id)) {errors.delete(key);invalidValues.delete(key);}
       markDirty();renderRows();updateRecipeSummary();$('#qty-'+row.id).focus();
     }
     input.addEventListener('focus',draw);
-    input.addEventListener('input',() => { row.refId = null; row.lossPercent = null;row.outputGrams = null;markDirty();draw();updateRecipeSummary(); });
+    input.addEventListener('input',() => { row.refId = null; delete row.processing; row.lossPercent = null;row.outputGrams = null;markDirty();draw();updateRecipeSummary(); });
     input.addEventListener('blur',() => setTimeout(close,140));
     input.addEventListener('keydown',e => {
       if(e.key === 'Escape') {close();e.stopPropagation();}

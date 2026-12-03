@@ -214,6 +214,15 @@
     const factor=yields.reduce((f,y)=>finite(f*amount(y)/100),1);
     return finite(reverse?amount(mass)/amount(factor,true):amount(mass)*factor);
   }
+  // The cost always belongs to the entire raw batch, including all its ingredients.
+  function batchYield(mass, factor, reverse=false, batchCost=null) {
+    const k=amount(factor,true);
+    const raw=reverse?processing(mass,[100*k],true):amount(mass);
+    const finished=reverse?amount(mass):processing(raw,[100*k]);
+    const perGram=batchCost==null||finished===0?null:finite(amount(batchCost)/finished);
+    return {raw,finished,factor:k,changePercent:finite(100*(k-1)),perGram,
+      perKg:perGram==null?null:finite(perGram*1000)};
+  }
   function baker(base,percentages,reverse=false){
     const parts=percentages.map(v=>amount(v)/100), ratio=1+parts.reduce((s,n)=>s+n,0);
     const flour=reverse?amount(base)/ratio:amount(base);
@@ -228,7 +237,7 @@
   function scale(value,oldBase,newBase){return finite(amount(value)*amount(newBase)/amount(oldBase,true));}
   function temperature(value,from){const s=String(value).trim().replace(',','.');if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s))throw Error('Введите температуру.');return finite(from==='C'?Number(s)*9/5+32:(Number(s)-32)*5/9);}
 
-  const api = { measures, convert, processing, baker, fraction, mix, dilute, panVolume, scale, temperature, units, parseNumber, syncLoss, lossFromOutput, productBasePrice, convertProductQuantity, wouldCreateCycle, createRecipeLookup, calcRecipe };
+  const api = { batchYield, measures, convert, processing, baker, fraction, mix, dilute, panVolume, scale, temperature, units, parseNumber, syncLoss, lossFromOutput, productBasePrice, convertProductQuantity, wouldCreateCycle, createRecipeLookup, calcRecipe };
   root.KitchenCalc = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this));
