@@ -7,8 +7,13 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
+    env:
+      CHROMIUM_PATH: /usr/bin/google-chrome
+      KITCHEN_SINTEZ_RUNTIME_ROOT: dist
+      KITCHEN_TEST_URL: http://127.0.0.1:57890/test
     steps:
+      - run: echo "NODE_PATH=$RUNNER_TEMP/tools/node_modules" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -23,17 +28,10 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - run: NODE_PATH="$RUNNER_TEMP/tools/node_modules" node tests/bureau-share.browser.test.js dist bureau-proof
       - run: CHROMIUM_PATH=/usr/bin/google-chrome NODE_PATH="$RUNNER_TEMP/tools/node_modules" node tests/professional-desk.browser.test.js
-      - name: Проверка навигации и восстановления карточек
-        env:
-          NODE_PATH: ${{ runner.temp }}/tools/node_modules
-          CHROMIUM_PATH: /usr/bin/google-chrome
-          KITCHEN_SINTEZ_RUNTIME_ROOT: dist
-          KITCHEN_TEST_URL: http://127.0.0.1:57890/test
-        run: |
-          node tests/bureau-navigation.browser.test.js
-          node tests/bureau-12.browser.test.js dist bureau-proof
-          node tests/import-transaction.browser.test.js
-          node tests/workspace-review.browser.test.js
+      - run: node tests/bureau-navigation.browser.test.js
+      - run: node tests/bureau-12.browser.test.js dist bureau-proof
+      - run: node tests/import-transaction.browser.test.js
+      - run: node tests/workspace-review.browser.test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

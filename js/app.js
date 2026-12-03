@@ -146,11 +146,12 @@
   function clearMissingStorageHelp(){
     const help=$('#storage-help');if(help&&location.hash!=='#storage-diagnostics')help.hidden=true;
   }
-  function persist(candidate, success, restore = false, syncPackaging=true) {
+  function persist(candidate, success, restore = false, syncPackaging=true, editedRecipe=null) {
     if (recoveryRequired && !restore) {message('Сохранение заблокировано: исходное хранилище не удалось прочитать. Восстановите резервную копию через импорт JSON. Исходные данные не изменены.',true);return false;}
     let prepared;
     try {
-      prepared = S.prepareSave(candidate);
+      prepared = editedRecipe && persistedSource!==null && state.recipes.length>=500
+        ? S.prepareRecipeSave(persistedSource,editedRecipe) : S.prepareSave(candidate);
       if(section!=='expenses' && syncPackaging) {
         const linked=P.resolveLinks(prepared.data);
         if(linked!==prepared.data) prepared=S.prepareSave(linked);
@@ -986,7 +987,7 @@
     if (errors.size) {message('Исправьте ошибки в числовых полях перед сохранением.',true);editor.querySelector('[aria-invalid="true"]')?.focus();return false;}
     draft.name = draft.name.trim();
     const candidate = currentState();
-    if(!persist(candidate,isHomeMode()?'Сохранено ✓.':'Сохранено ✓. Связанные калькуляции пересчитаны.')) {
+    if(!persist(candidate,isHomeMode()?'Сохранено ✓.':'Сохранено ✓. Связанные калькуляции пересчитаны.',false,true,editingRecipe()?draft:null)) {
       $('#save-state').textContent='В памяти · скачайте JSON';$('#save-item').textContent='Повторить сохранение';$('#save-item').classList.remove('saved');
       if(editingRecipe()){dirty=true;flushDraft();}return false;
     }
@@ -1013,6 +1014,7 @@
     }
     const uses = state.recipes.filter(r => (section === 'packaging' ? (r.packaging || []) : r.ingredients).some(row => row.refId === draft.id));
     if(uses.length) {message('Удаление невозможно: используется в рецептах «'+uses.map(r => r.name).join('», «')+'». Сначала замените '+(section === 'packaging' ? 'позицию упаковки' : 'ингредиент')+' в этих рецептах.',true);return;}
+    if(section==='products' && state.bureauBook?.records.some(r=>r.fields.productId===draft.id)){message('Продукт связан с технологическим профилем. Сначала измените или удалите профиль в справочнике.',true);return;}
     if(!confirm('Удалить «'+draft.name+'»?')) return;
     const candidate = clone(state), key = isCatalog() ? section : 'recipes';
     candidate[key] = candidate[key].filter(item => item.id !== draft.id);

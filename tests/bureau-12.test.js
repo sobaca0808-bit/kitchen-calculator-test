@@ -58,3 +58,15 @@ test('Типизированные события, отказ в лишних п
   await assert.rejects(api.request('analytics',{...envelope,action:'post'}));
   assert.equal(api.journal().length,2);assert.doesNotMatch(JSON.stringify(api.journal()),/private|payload/);
 });
+test('Замена одной карточки сохраняет проверку связей, идентичный JSON и защиту другой вкладки',()=>{
+  const old=fixture(), source=S.stringify(old), recipe=structuredClone(old.recipes[1]);
+  recipe.ingredients[0].quantity=520;
+  const edited=S.prepareRecipeSave(source,recipe);
+  assert.equal(edited.source,S.stringify({...old,recipes:old.recipes.map(r=>r.id===recipe.id?recipe:r)}));
+  const other={getItem:()=>'other',setItem(){throw Error('лишняя запись')}};
+  assert.equal(edited.commit(other,source).ok,false);
+  recipe.ingredients[0].refId='missing';
+  assert.throws(()=>S.prepareRecipeSave(source,recipe));
+  const unsafe=Object.defineProperty({},'id',{get(){throw Error('getter executed')}});
+  assert.throws(()=>S.prepareRecipeSave(source,unsafe),/скрытое|вычисляемое/);
+});

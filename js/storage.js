@@ -408,6 +408,9 @@
     let value;
     try { value = JSON.parse(source); }
     catch (_) { fail('Не удалось прочитать JSON. Проверьте, что выбран файл резервной копии.'); }
+    return normalizeParsed(value,source.length);
+  }
+  function normalizeParsed(value,sourceLength) {
     // JSON.parse has already detached plain data, with no getters, cycles or
     // sparse arrays. Check structural limits and reserved keys without cloning
     // the entire book a second time. Arbitrary JS inputs still use copyJSON.
@@ -428,7 +431,7 @@
     // Numeric exponents can expand when written canonically. Even in the
     // worst case they add less than 24 bytes per node; avoid serializing twice
     // for normal-size files without relaxing the structural byte limit.
-    if (source.length * 3 + nodes * 24 > MAX_IMPORT_BYTES && tooLarge(JSON.stringify(value))) {
+    if (sourceLength * 3 + nodes * 24 > MAX_IMPORT_BYTES && tooLarge(JSON.stringify(value))) {
       fail('Данные больше 50 МБ. Операция отменена.');
     }
     return normalize(value);
@@ -471,8 +474,21 @@
       return { ok: false, error: (written?'Результат записи не подтверждён: ':'Не удалось сохранить данные: ') + error.message + ' Скачайте JSON, чтобы не потерять изменения.', ...(written?{commitUncertain:true}:{}) };
     }
   }
+  function prepareRecipeSave(previousSource, recipe) {
+    // All unchanged records come from the exact string protected by the write CAS.
+    if(typeof previousSource!=='string'||tooLarge(previousSource)) fail('Некорректный исходный снимок.');
+    const book=JSON.parse(previousSource);
+    if(!Array.isArray(book?.recipes))fail('Нет списка рецептов.');
+    const changed=copyJSON(recipe);
+    const index=book.recipes.findIndex(item=>item.id===changed.id);
+    if(index<0)book.recipes.push(changed);else book.recipes[index]=changed;
+    // Keep global graph, ID, depth, node and byte validation for the entire candidate.
+    return preparedData(normalizeParsed(book,previousSource.length+JSON.stringify(changed).length));
+  }
   function prepareSave(input) {
-    const data = validate(input);
+    return preparedData(validate(input));
+  }
+  function preparedData(data) {
     if (data.recipes.some(recipe => recipe.photo !== undefined || recipe.photos !== undefined)) {
       fail('Сначала сохраните фотографии в отдельном хранилище устройства.');
     }
@@ -489,5 +505,5 @@
       return { ok:false,error:'Не удалось сохранить данные: '+error.message+' Скачайте JSON, чтобы не потерять изменения.' };
     }
   }
-  return { KEY, MAX_IMPORT_BYTES, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_RECIPE_DEPTH, folderName, expenseConfig, validate, parseJSON, stringify, empty, snapshot, load, prepareSave, save };
+  return { KEY, MAX_IMPORT_BYTES, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_RECIPE_DEPTH, folderName, expenseConfig, validate, parseJSON, stringify, empty, snapshot, load, prepareSave, prepareRecipeSave, save };
 });

@@ -103,3 +103,6 @@
     .desk-side .tool-picker>label:first-child {display:none;}
   }
 }
+@media screen and (max-width:620px) {
+  html[data-default-kitchen-theme=emerald] #sintez-shell .bureau-library-links button {flex-basis:100%;grid-template-columns:44px minmax(0,1fr);}
+}
