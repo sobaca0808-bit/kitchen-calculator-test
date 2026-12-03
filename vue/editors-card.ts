@@ -44,7 +44,7 @@ function header(model:any, title:string, options:any) {
   ]
   return [h('p',{class:'eyebrow'},title),h('div',{class:'unified-recipe-hero'},[
     h('div',{class:'unified-recipe-name'},[h('h1',recipe.name),h('div',{class:'unified-recipe-chips'},[
-      h('span',[icon('portion'),count(recipe.portions)+' порции']),h('span',[icon('clock'),minutes==null?'Время не задано':count(minutes)+' мин'])]),
+      recipe.menu?.category&&h('span',recipe.menu.category),h('span',[icon('portion'),count(recipe.portions)+' порции']),h('span',[icon('clock'),minutes==null?'Время не задано':count(minutes)+' мин'])]),
       !result.complete&&model.mode!=='chef'&&h('p',{class:'unified-incomplete'},'Стоимость неполная · уточните ингредиенты'),
       h('button',{type:'button',class:'favorite-recipe','aria-pressed':String(favorite)},favorite?'★ В избранном':'☆ В избранное')]),
     h('div',{class:'unified-recipe-photo'},[h('div',{id:'card-photos'}),h('button',{type:'button',class:'unified-photo-edit','aria-label':'Добавить или изменить фотографии блюда'},'▧')]),
@@ -96,7 +96,7 @@ function businessCard(state:any,model:any,options:any) {
   const adjusted=options.expenseResult, computed=(v:number)=>Number.isFinite(v)?money(v):'не рассчитано'
   if(!Number.isFinite(total))throw Error('Слишком большая полная себестоимость. Уменьшите количество порций.')
   return [...header(model,'КАЛЬКУЛЯЦИОННАЯ КАРТА',options),table(model,false),
-    business&&section(kitchen.KitchenPackagingUI.renderCard(state,recipe,n,true)),business&&h('div',{id:'recipe-expense-control',class:'recipe-expense-control'}),
+    h('section',{class:'bureau-finances','aria-label':'Калькуляция'},[business&&section(kitchen.KitchenPackagingUI.renderCard(state,recipe,n,true)),business&&h('div',{id:'recipe-expense-control',class:'recipe-expense-control'}),
     h('p',{class:'card-raw-mass'},'Общая масса ингредиентов: '+(rawMass==null?'неизвестна — задайте коэффициенты массы':mass(rawMass)+' г')),
     h('p',{class:'card-yield'},[h('strong','Выход готового блюда: '+(yieldGrams==null?'неизвестен — уточните массу компонентов':mass(yieldGrams)+' г'))]),
     business&&recipe.packaging?.length>0&&h('p',{class:'food-cost'},'Себестоимость ингредиентов: '+money(result.knownCost)+(result.complete?'':' (неполно)')),
@@ -105,7 +105,7 @@ function businessCard(state:any,model:any,options:any) {
       h('p',{class:'portion-cost'},'На одну порцию с расходами: '+computed(adjusted.fullCostPerPortion))]
     : [h('p',{class:'card-cost'},(complete?'Общая себестоимость':'Известная часть стоимости (расчёт неполный)')+': '+money(total)),h('p',{class:'portion-cost'},'На одну порцию: '+money(total/n)+(complete?'':' (неполно)'))]),
     business&&section(kitchen.KitchenProfitabilityView.render(state,recipe.id)),
-    adjusted&&section(kitchen.KitchenExpensesUI.renderCard(state,recipe.id,n,{result:adjusted,showBreakdown:false})),
+    adjusted&&section(kitchen.KitchenExpensesUI.renderCard(state,recipe.id,n,{result:adjusted,showBreakdown:false}))]),
     ...details(recipe)]
 }
 export const RecipeCard=defineComponent({

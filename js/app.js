@@ -45,6 +45,15 @@
 
   // Converter and guest publications use the same validated snapshot as the recipe editor.
   globalThis.KitchenBureauDesk = {
+    productEditing:()=>section==='products' && !!draft && isBusinessMode(),
+    applyProduct(value,unit,density){
+      const target=C.units[draft?.unit],measure=C.measures[unit];
+      if(section!=='products'||!target||!measure||!isBusinessMode()||!(value>0))throw Error('Выберите положительное количество в карточке продукта.');
+      const [base,k]=measure,product={...draft,gramsPerMl:C.parseNumber(density)??draft.gramsPerMl};
+      const n=C.convertProductQuantity(product,value*k,base,target.base);
+      if(n==null)throw Error('Для пересчёта укажите плотность или массу штуки.');
+      const field=$('#packQuantity');field.value=String(C.scale(n,target.factor,1));field.dispatchEvent(new Event('input',{bubbles:true}));
+    },
     editing:()=>editingRecipe() && isProfessionalMode(),
     book:()=>clone(state.bureauBook || {records:[{id:'water-20',kind:'Плотность',density:0.9982,fields:{product:'Вода',method:'Чистая вода при 20 °C, атмосферное давление',mass:'998.2',finish:'1000',temp:'20',minutes:'',source:'IAPWS-95, округлённое значение',note:''}}],history:[]}),
     save(book){
@@ -93,13 +102,15 @@
       if(apply){Object.assign(draft,{ingredients,actualYield});if(section==='dish')draft.portions=portions;markDirty();renderEditor();}
       return {portions,weight:times(weight),cost:isBusinessMode()&&calc.complete?times(calc.knownCost):null,ingredients:ingredients.map(row=>({name:libraryIndex().byId.get(row.refId)?.name,quantity:row.quantity,unit:C.units[row.unit]?.label}))};
     },
-    async menu(){
-      const items=[],lookup=C.createRecipeLookup(state);
-      for(const r of state.recipes.filter(r=>r.type==='dish'&&r.menu?.published===true)){
-        const weight=r.actualYield??C.calcRecipe(state,r.id,lookup).massGrams;
+    async menu(signal){
+      const items=[];let lookup;
+      for(const r of state.recipes){
+        if(r.type!=='dish'||r.menu?.published!==true)continue;
+        if(signal?.aborted)return [];
+        const weight=r.actualYield??C.calcRecipe(state,r.id,lookup??=C.createRecipeLookup(state)).massGrams;
         const id=Photos.ids(r).find(Boolean);
         let image='';
-        if(id){const record=await Photos.get(id);image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фотографию.'));reader.readAsDataURL(record.blob);});}
+        if(id){const record=await Photos.get(id);if(signal?.aborted)return [];image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фотографию.'));reader.readAsDataURL(record.blob);});}
         items.push({name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
       }
       return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.name.localeCompare(b.name,'ru'));
@@ -479,6 +490,16 @@
     const shareAPI=globalThis.KitchenBureauShare;
     const shareButton=document.createElement('button');shareButton.type='button';shareButton.id='share-recipe';shareButton.className='green-action bureau-share-trigger';shareButton.textContent='Поделиться карточкой';shareButton.disabled=true;
     if(shareAPI)$('.card-controls',editor).append(shareButton);
+    if(isBusinessMode() && globalThis.KitchenOpenDesk){
+      const menuButton=document.createElement('button');
+      menuButton.type='button';
+      menuButton.textContent=draft.menu?.published?'Изменить публикацию':'Подготовить для меню';
+      menuButton.onclick=()=>{
+        $('#edit-recipe').click();
+        $('#guest-menu-description')?.focus();
+      };
+      $('.card-controls',editor).append(menuButton);
+    }
     let shareModel=null;
     const expensePrintControl=reactiveToolbar ? $('.expense-print-control',editor) : document.createElement('label');
     if(!reactiveToolbar){expensePrintControl.className='expense-print-control';expensePrintControl.setAttribute('data-professional-only','');
@@ -590,7 +611,7 @@
       try{
         if(gallery)await gallery.readyFor('both');
         if(shareModel!==model||$('#recipe-card')!==card)return;
-        const images=Array.from(card.querySelectorAll('#card-photos img.recipe-photo')).map(img=>img.src).filter(Boolean);
+        const images=Array.from(card.querySelectorAll('#card-photos .recipe-photo img')).map(img=>img.src).filter(Boolean);
         await shareAPI.open(model,images);
       }catch(error){if(shareModel===model&&$('#recipe-card')===card)$('#view-error').textContent='Не удалось подготовить карточку: '+error.message;}
       finally{if(shareModel===model&&$('#recipe-card')===card)shareButton.disabled=false;}
@@ -628,7 +649,10 @@
       <label>Коэффициент массы, г на 1 мл${numericInput('gramsPerMl',draft.gramsPerMl)}</label>
       <label class="full">Заметка<textarea id="product-note">${esc(draft.note)}</textarea></label></div><p class="field-help">Объём не переводится в массу без вашего коэффициента. Масса штуки нужна для подсчёта веса, например, булочки.</p></details><p id="form-error" class="inline-error" role="status"></p></div>` + actions(false);
     bindCommon();
-    const densities=globalThis.KitchenBureauDesk.book().records.filter(r=>r.kind==='Плотность'&&r.density>0);
+    if(globalThis.KitchenOpenDesk&&isProfessionalMode()){
+      const button=document.createElement('button');button.type='button';button.textContent='Конвертер продукта';button.onclick=()=>globalThis.KitchenOpenDesk('Конвертер');$('#aliases').closest('label').after(button);
+    }
+    const densities=(state.bureauBook?.records??globalThis.KitchenBureauDesk.book().records).filter(r=>r.kind==='Плотность'&&r.density>0);
     if(densities.length){
       const label=document.createElement('label'),select=document.createElement('select');label.textContent='Подставить измеренную плотность';
       select.add(new Option('Выберите источник',''));for(const r of densities)select.add(new Option(r.fields.product+' · '+r.fields.method+' · '+r.fields.source,String(r.density)));
@@ -714,7 +738,7 @@
         group.innerHTML='<legend>Электронное меню</legend>';
         for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['published','Опубликовать в меню']]){
           const label=document.createElement('label'),input=document.createElement('input');label.textContent=title;
-          input.type=key==='published'?'checkbox':'text';input.maxLength=1000;
+          input.type=key==='published'?'checkbox':'text';input.id='guest-menu-'+key;input.maxLength=1000;
           if(key==='published')input.checked=draft.menu?.published===true;else input.value=draft.menu?.[key]||'';
           input.oninput=()=>{draft.menu={...draft.menu,[key]:key==='published'?input.checked:input.value};markDirty();};
           label.append(input);group.append(label);
@@ -912,11 +936,11 @@
     const summary = $('#summary');summary.className = 'summary'+(incomplete ? ' incomplete' : '');
     summary.innerHTML = `<div class="summary-top"><div><div class="summary-label">${incomplete ? 'Известная часть стоимости' : section === 'prep' ? 'Стоимость всей партии' : displayPackaging ? 'Полная себестоимость рецепта' : 'Продуктовая себестоимость рецепта'}</div><div class="summary-value">${esc(money(total))}</div>${displayPackaging ? `<p class="summary-breakdown">Ингредиенты: ${esc(money(result.knownCost))} · Упаковка: ${esc(money(packaging.knownCost))}<br>На одну порцию: ${esc(money(total/(draft.portions || 1)))}</p>` : ''}<div class="summary-meta">${section === 'prep' ? 'Фактический выход' : 'Расчётный выход рецепта'}: ${summaryYield == null ? (isHomeMode()?'неизвестен — уточните выход и массу компонентов':'неизвестен — нужна масса всех компонентов') : esc(num(summaryYield))+' г'}${section === 'prep' && !incomplete && result.costPerGram != null ? `<br>${esc(money(result.costPerGram))} / г · ${esc(money(result.costPerGram*1000))} / кг` : ''}</div></div><span class="summary-status">${incomplete ? 'Расчёт неполный' : 'Рассчитано'}</span></div>${incomplete ? `<ul class="issues">${[...new Set(allIssues)].map(s => `<li>${esc(s)}</li>`).join('')}</ul><p class="draft-note">Известная часть суммы не является полной продуктовой себестоимостью.</p>` : ''}`;
     if(section==='dish'&&isBusinessMode()) $('#profitability-preview').innerHTML=KitchenProfitabilityView.render(projected,draft.id,{
-      invalid:errors.has('selling-price'),
+      computedFood:result,invalid:errors.has('selling-price'),
       foodInvalid:[...errors.keys()].some(key=>key!=='selling-price' && !key.startsWith('pack-'))
     });
     if(section==='dish'&&isBusinessMode()&&$('#expenses-preview')){
-      $('#expenses-preview').innerHTML=ExpensePreferences.enabled(draft)?KitchenExpensesUI.renderCard(projected,draft.id,draft.portions||1,{invalid:errors.size>0}):'';
+      $('#expenses-preview').innerHTML=ExpensePreferences.enabled(draft)?KitchenExpensesUI.renderCard(projected,draft.id,draft.portions||1,{invalid:errors.size>0,result:KitchenExpenses.calculate(projected,draft.id,draft.portions||1,result)}):'';
       $('#expenses-preview .expenses-open')?.addEventListener('click',()=>switchSection('expenses'));
     }
     $('#form-error').textContent = errors.size ? (isHomeMode()&&[...errors.keys()].some(key=>key==='selling-price'||key.startsWith('pack-'))?'В черновике есть ошибки расширенных полей. Исправьте их в режиме «Для повара» или «Для бизнеса». Черновик сохранён отдельно.':'Исправьте ввод: '+[...errors.values()][0]) : '';
@@ -1108,7 +1132,11 @@
     },
     open(next, create = false) {
       if(!['dish','prep','products','packaging','expenses'].includes(next))return false;
-      if(!switchSection(next))return false;
+      if(next==='dish' && section==='dish' && !viewing && !create){
+        if(!leaveEditorSafely())return false;
+        if(isNew)selectedId=null;
+        openSelected();
+      }else if(!switchSection(next))return false;
       return create && next==='dish' ? createItem() : true;
     },
     park() {

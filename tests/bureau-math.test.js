@@ -46,3 +46,16 @@ test('backup preserves menu, coefficients, processing snapshots and independent 
   a.equal(r.sellingPrice, 420);
   a.throws(() => s.validate({ ...restored, bureauBook: {} }));
 });
+
+test('the financial panels can share the current unscaled recipe calculation',()=>{
+  const cost=require('../js/calculations');
+  const profit=require('../js/profitability');
+  const expenses=require('../js/establishment-expenses');
+  const data=require('./helpers/unified-fixture')();
+  for(const price of [0,null,320]){
+    data.products[0].price=price;
+    const food=cost.calcRecipe(data,'risotto');
+    a.deepEqual(profit.calculate(data,'risotto',food),profit.calculate(data,'risotto'));
+    a.deepEqual(expenses.calculate(data,'risotto',7,food),expenses.calculate(data,'risotto',7));
+  }
+});

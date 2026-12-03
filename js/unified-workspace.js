@@ -4,7 +4,7 @@
   const root=document.documentElement;if(!root.hasAttribute('data-sintez-unified'))return;
   const nav=globalThis.KitchenNavigation,P=KitchenWorkspacePolicy,$=s=>document.querySelector(s);
   let mode=P.initial(location.href),active='dashboard',pwaError='',settingsReturn='home',returnScroll=0;
-  const titles={dashboard:'Главная',calculator:'Калькулятор',recipes:'Мои рецепты',products:'Продукты',prep:'Заготовки',cards:'Технологические карты',processing:'Выходы и потери',scaling:'Пересчёт порций',analysis:'Себестоимость',packaging:'Упаковка и фасовка',expenses:'Расходы заведения',financials:'Финансовые показатели',favorites:'Избранное'};
+  const titles={dashboard:'Главная',calculator:'Калькулятор',recipes:'Мои рецепты',products:'Продукты',prep:'Полуфабрикаты',cards:'Технологические карты',processing:'Выходы и потери',scaling:'Пересчёт порций',analysis:'Себестоимость',packaging:'Упаковка и фасовка',expenses:'Расходы заведения',financials:'Финансовые показатели',favorites:'Избранное'};
   const paths={dashboard:'M3 11 12 3l9 8M5 10v11h14V10M9 21v-8h6v8',calculator:'M5 2h14v20H5zM8 6h8M8 11h2m4 0h2M8 15h2m4 0h2M8 19h2m4 0h2',recipes:'M3 3c4-1 6 0 9 2 3-2 5-3 9-2v17c-4-1-6 0-9 2-3-2-5-3-9-2zM12 5v17',products:'M4 9c-1-5 6-6 8-3 4-4 9-1 8 4l-4 10H8zM12 5V2',prep:'m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',favorites:'m12 2 3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1z',analysis:'M3 22V12h4v10m3 0V7h4v15m3 0V2h4v20',expenses:'M3 4h18v16H3zM3 8h18M7 13h4m-4 3h7',cards:'M5 2h14v20H5zM8 7h8M8 12h8m-8 5h5'};
   const icon=id=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="${paths[id]||paths.cards}"/></svg>`;
   const sidebar=$('#unified-sidebar'),menu=$('#unified-menu'),frame=$('#unified-layout'),content=$('#unified-content');
@@ -63,7 +63,7 @@
     if(!P.menus[mode].includes(id))return false;
     if(id==='dashboard')return home();
     const section={dashboard:'dish',calculator:'dish',recipes:'dish',products:'products',prep:'prep',cards:'dish',processing:'prep',scaling:'dish',analysis:'dish',packaging:'packaging',expenses:'expenses',financials:'dish',favorites:'dish'}[id];
-    if(nav.current().dirty&&(create||id==='calculator'||section!==nav.current().section)&&!confirm('Есть несохранённые изменения. Продолжить переход?'))return false;
+    if(nav.current().dirty&&['dish','prep'].includes(nav.current().section)&&(create||id==='calculator'||section!==nav.current().section)&&!confirm('Есть несохранённые изменения. Продолжить переход?'))return false;
     if(!nav.open(section,create||id==='calculator'))return false;
     nav.favorites(id==='favorites');active=id;paint();notice('');
     if(id==='scaling'&&$('#view-portions'))$('.unified-card-options').open=true;
@@ -118,7 +118,7 @@
     if(e.target.closest('#library-list [data-open],#create,#view-recipe,.unified-core-tabs [data-tab]')&&!confirm('Есть несохранённые изменения. Продолжить? Текущая рецептура будет сохранена отдельно как черновик.')){e.preventDefault();e.stopImmediatePropagation();}
   },true);
   $('#sintez-settings').querySelectorAll('[name=sintez-theme]').forEach(input=>input.addEventListener('change',()=>{if(input.checked){const r=KitchenAppearance.select(input.value);$('#sintez-theme-status').textContent=r.ok?'Оформление сохранено.':r.error;}}));
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&root.dataset.sintezScreen==='settings'&&!$('#sintez-presentation').open&&!$('#unified-info').open&&$('#appearance-panel')?.hidden!==false&&$('#pwa-panel')?.hidden!==false)leaveSettings();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&root.dataset.sintezScreen==='settings'&&!document.querySelector('dialog[open]')&&$('#appearance-panel')?.hidden!==false&&$('#pwa-panel')?.hidden!==false)leaveSettings();});
   function critical(){
     const message=$('#message'),error=!message.hidden&&message.classList.contains('error');
     const text=error?message.textContent:pwaError;
@@ -130,7 +130,12 @@
   new MutationObserver(critical).observe($('#message'),{attributes:true,childList:true,subtree:true});critical();
   root.addEventListener('sintez-pwa-status',e=>{pwaError=e.detail.error||'';critical();});
   new MutationObserver(()=>{if(root.dataset.sintezScreen==='workspace'){route();for(const b of coreTabs.querySelectorAll('[data-unified-tool]'))b.setAttribute('aria-current',b.dataset.unifiedTool===active?'page':'false');}}).observe($('.workspace'),{attributes:true,attributeFilter:['data-section']});
-  function updateBuild(){const b=globalThis.KitchenBuildInfo||{};$('#unified-build').textContent=(b.version?'Версия '+b.version+(b.source?' · '+b.source.slice(0,7):''):'Исходный код')+(b.builtAt?' · Сборка '+new Intl.DateTimeFormat('ru-RU',{dateStyle:'short'}).format(new Date(b.builtAt)):' · дата сборки не задана');}
+  function updateBuild(){
+    const b=globalThis.KitchenBuildInfo||{};
+    $('#unified-build').textContent=b.source&&b.version&&b.builtAt
+      ? 'Кухонное бюро · v'+b.version+' · '+b.source.slice(0,7)+' · '+new Date(b.builtAt).toISOString().replace('T',' ').slice(0,19)+' UTC'
+      : 'Кухонное бюро · исходный код';
+  }
   const info=$('#unified-info');let infoTrigger;
   function openInfo(kind){infoTrigger=document.activeElement;const h=$('#unified-info-title'),body=$('#unified-info-body');
     h.textContent={about:'О программе',help:'Помощь',feedback:'Обратная связь'}[kind];

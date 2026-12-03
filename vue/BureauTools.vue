@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted } from 'vue';
+import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
+defineEmits<{close:[]}>();
 const props = defineProps<{ entry: string }>();
 const k = globalThis as any,
   C = k.KitchenCalc,
@@ -33,6 +34,7 @@ const f = reactive({
   parts: '65;2;1',
   names: 'Вода; соль; дрожжи',
   base: 'массы воды',
+  mixed:false,extraUnit:'г',extraMass:'0',
   second: '500',
   other: '10',
   shape: 'round',
@@ -57,7 +59,8 @@ const f = reactive({
   cost: '',
   units: '10',
 });
-const full = (v: number) => new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 10 }).format(v);
+const formatter = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 10 });
+const full = (v: number) => formatter.format(v);
 const list = (s: string) =>
   s.split(';').map((v) => {
     const n = C.parseNumber(v);
@@ -77,6 +80,10 @@ const result = computed(() => {
     switch (tool.value) {
       case 'Единицы':
         value = C.convert(f.mass, f.from, f.to, f.density);
+        if(f.mixed){
+          value += C.convert(f.extraMass, f.extraUnit, f.to, f.density);
+          if (!Number.isFinite(value)) throw Error('Результат выходит за диапазон.');
+        }
         unit = f.to;
         break;
       case 'Цепочка обработки':
@@ -170,6 +177,14 @@ const scaled = computed(() => {
     return { error: e.message };
   }
 });
+function applyPackageQuantity() {
+  try {
+    api.applyProduct(result.value.value, result.value.unit, f.density);
+    modal.value?.close();
+  } catch (e: any) {
+    error.value = e.message;
+  }
+}
 function writeIngredient(){
   try{api.setIngredient(selectedRow.value,result.value.value,result.value.unit);modal.value?.close()}
   catch(e:any){error.value=e.message}
@@ -247,9 +262,13 @@ function transfer() {
     error.value = e.message;
   }
 }
+let menuRequest:AbortController|null=null
+onBeforeUnmount(()=>menuRequest?.abort())
 async function menu() {
+  menuRequest?.abort()
+  const request=new AbortController();menuRequest=request
   try {
-    dishes.value = await api.menu();
+    const items=await api.menu(request.signal);if(request.signal.aborted)return;dishes.value=items;
     error.value = '';
   } catch (e: any) {
     error.value = e.message;
@@ -298,9 +317,9 @@ onMounted(() => {
 });
 </script>
 <template>
-  <dialog ref="modal" class="bureau-desk" @close="$emit('close')">
+  <dialog ref="modal" class="bureau-desk" aria-labelledby="desk-heading" @close="$emit('close')">
     <header>
-      <h2>{{ tab }}</h2>
+      <h2 id="desk-heading">{{ tab }}</h2>
       <button @click="modal?.close()">Закрыть</button>
     </header>
     <nav>
@@ -312,10 +331,11 @@ onMounted(() => {
           'Записная книжка',
           'Меню',
         ]"
+        :key="name" :aria-pressed="tab === name"
         @click="
           tab = name;
           error = '';
-          if (name === 'Меню') menu();
+          if (name === 'Меню') menu(); else menuRequest?.abort();
         "
       >
         {{ name }}
@@ -357,7 +377,10 @@ onMounted(() => {
           >Плотность, г/мл (для перехода между массой и объёмом)<input
             v-model="f.density"
             inputmode="decimal" /></label
-        ><small>С плотностью результат приблизительный. US — жидкие меры, UK — имперские.</small></template
+        ><label><input type="checkbox" v-model="f.mixed">Добавить вторую величину</label>
+        <template v-if="f.mixed"><label>Дополнительное количество<input v-model="f.extraMass" inputmode="decimal"></label><label>Единица второй величины<select v-model="f.extraUnit"><option v-for="(_,u) in C.measures">{{u}}</option></select></label></template>
+        <button v-if="api.productEditing() && result.text" @click="applyPackageQuantity">Внести в количество упаковки</button>
+        <small>С плотностью результат приблизительный. US — жидкие меры, UK — имперские.</small></template
       >
       <label v-if="['Цепочка обработки', 'Производственная партия'].includes(tool)"
         >Выход каждого этапа, % через «;» (рост допускается)<input v-model="f.steps"
