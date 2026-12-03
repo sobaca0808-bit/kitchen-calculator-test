@@ -1,0 +1,2 @@
+PASS {"durationMs":902,"recipes":10000,"images":100}
+PASS [{"quantity":352.94117647058823,"level":"Rare"},{"quantity":400,"level":"Medium"},{"quantity":500,"level":"Well Done"}] Снимок сохранён при изменении профиля.

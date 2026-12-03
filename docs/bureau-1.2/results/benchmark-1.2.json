@@ -1,0 +1,2167 @@
+{
+  "commit": "69e3bfb92ee51aa37211c4ef92e80cc6247c7e8d",
+  "revision": "ae3112e3d3b57945acf033e9baf3be2f82e04a7e0d6728e5ef95e64e9315f01e",
+  "chromium": "156.0.8078.79",
+  "cells": [
+    {
+      "width": 1440,
+      "cpu": 1,
+      "size": 100,
+      "loadMs": 483.1,
+      "actions": {
+        "search": {
+          "handlerMs": 2.8,
+          "settledMs": 34.2,
+          "samples": [
+            {
+              "handlerMs": 3.2,
+              "settledMs": 28.7
+            },
+            {
+              "handlerMs": 2.8,
+              "settledMs": 34.2
+            },
+            {
+              "handlerMs": 2.7,
+              "settledMs": 34.5
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 4.8,
+          "settledMs": 33.5,
+          "samples": [
+            {
+              "handlerMs": 5.6,
+              "settledMs": 33.5
+            },
+            {
+              "handlerMs": 4.8,
+              "settledMs": 33.4
+            },
+            {
+              "handlerMs": 3.8,
+              "settledMs": 33.5
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 13.6,
+          "settledMs": 60,
+          "samples": [
+            {
+              "handlerMs": 15.1,
+              "settledMs": 34.8
+            },
+            {
+              "handlerMs": 13.6,
+              "settledMs": 80.1
+            },
+            {
+              "handlerMs": 12.7,
+              "settledMs": 60
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 19.1,
+          "settledMs": 55,
+          "samples": [
+            {
+              "handlerMs": 13.3,
+              "settledMs": 55
+            },
+            {
+              "handlerMs": 22,
+              "settledMs": 61.5
+            },
+            {
+              "handlerMs": 19.1,
+              "settledMs": 43.6
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 2,
+          "settledMs": 33.5,
+          "samples": [
+            {
+              "handlerMs": 2.5,
+              "settledMs": 63
+            },
+            {
+              "handlerMs": 2,
+              "settledMs": 33.5
+            },
+            {
+              "handlerMs": 2,
+              "settledMs": 33.3
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 11.4,
+          "settledMs": 33.6,
+          "samples": [
+            {
+              "handlerMs": 11.4,
+              "settledMs": 33.6
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7
+        ],
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 4372
+      },
+      "liveRows": 15,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 4.01,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 4.04,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 4.09,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 4.12,
+          "nodes": 1457,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        22.5,
+        68.1,
+        25.8,
+        35,
+        38.9,
+        53.4,
+        23.2,
+        71.9,
+        31.4,
+        34.6,
+        25.1,
+        37.9,
+        29.5,
+        35.4,
+        40.8,
+        44.8,
+        37.5,
+        47.5,
+        29,
+        52.6,
+        24.1,
+        37.6,
+        42.1,
+        25.4,
+        31.7,
+        46.6,
+        34.7,
+        36.8,
+        30.4,
+        36.3
+      ],
+      "longTaskCount": 1,
+      "maxLongTaskMs": 52,
+      "reloadVerified": true
+    },
+    {
+      "width": 1440,
+      "cpu": 1,
+      "size": 1000,
+      "loadMs": 337.1,
+      "actions": {
+        "search": {
+          "handlerMs": 3.1,
+          "settledMs": 33.8,
+          "samples": [
+            {
+              "handlerMs": 3.3,
+              "settledMs": 36.2
+            },
+            {
+              "handlerMs": 3.1,
+              "settledMs": 33.4
+            },
+            {
+              "handlerMs": 2.4,
+              "settledMs": 33.8
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 4.4,
+          "settledMs": 33.4,
+          "samples": [
+            {
+              "handlerMs": 5.3,
+              "settledMs": 35.7
+            },
+            {
+              "handlerMs": 4.4,
+              "settledMs": 33.2
+            },
+            {
+              "handlerMs": 3.1,
+              "settledMs": 33.4
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 11.5,
+          "settledMs": 36,
+          "samples": [
+            {
+              "handlerMs": 11.9,
+              "settledMs": 43.3
+            },
+            {
+              "handlerMs": 10.9,
+              "settledMs": 33.8
+            },
+            {
+              "handlerMs": 11.5,
+              "settledMs": 36
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 24.2,
+          "settledMs": 75.3,
+          "samples": [
+            {
+              "handlerMs": 12.5,
+              "settledMs": 75.3
+            },
+            {
+              "handlerMs": 26.9,
+              "settledMs": 75.5
+            },
+            {
+              "handlerMs": 24.2,
+              "settledMs": 55.4
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 2.9,
+          "settledMs": 33.3,
+          "samples": [
+            {
+              "handlerMs": 3.7,
+              "settledMs": 66.4
+            },
+            {
+              "handlerMs": 2.8,
+              "settledMs": 33.3
+            },
+            {
+              "handlerMs": 2.9,
+              "settledMs": 33.3
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 43.6,
+          "settledMs": 86.3,
+          "samples": [
+            {
+              "handlerMs": 43.6,
+              "settledMs": 86.3
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.5,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.5,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6
+        ],
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 5760
+      },
+      "liveRows": 15,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 4.93,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 4.95,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 5,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 5.03,
+          "nodes": 1457,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        24.5,
+        62.4,
+        34,
+        63.5,
+        37.1,
+        28.9,
+        40.3,
+        51.2,
+        37.6,
+        27.5,
+        22.6,
+        35.4,
+        30.7,
+        52.9,
+        28.3,
+        40.4,
+        50.5,
+        42.1,
+        44.4,
+        42.2,
+        34.2,
+        32.7,
+        38.6,
+        43.5,
+        41.1,
+        28.5,
+        52.1,
+        29.4,
+        47.2,
+        40.5
+      ],
+      "longTaskCount": 0,
+      "maxLongTaskMs": 0,
+      "reloadVerified": true
+    },
+    {
+      "width": 1440,
+      "cpu": 1,
+      "size": 5000,
+      "loadMs": 387.4,
+      "actions": {
+        "search": {
+          "handlerMs": 3.2,
+          "settledMs": 33.3,
+          "samples": [
+            {
+              "handlerMs": 5,
+              "settledMs": 30.1
+            },
+            {
+              "handlerMs": 3.2,
+              "settledMs": 33.3
+            },
+            {
+              "handlerMs": 2.6,
+              "settledMs": 33.3
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 3.5,
+          "settledMs": 33.4,
+          "samples": [
+            {
+              "handlerMs": 5.2,
+              "settledMs": 34.4
+            },
+            {
+              "handlerMs": 3.4,
+              "settledMs": 33.3
+            },
+            {
+              "handlerMs": 3.5,
+              "settledMs": 33.4
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 13.3,
+          "settledMs": 36,
+          "samples": [
+            {
+              "handlerMs": 15.3,
+              "settledMs": 62.6
+            },
+            {
+              "handlerMs": 13.1,
+              "settledMs": 34.3
+            },
+            {
+              "handlerMs": 13.3,
+              "settledMs": 36
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 25.9,
+          "settledMs": 65.6,
+          "samples": [
+            {
+              "handlerMs": 13.3,
+              "settledMs": 66.9
+            },
+            {
+              "handlerMs": 25.9,
+              "settledMs": 65.6
+            },
+            {
+              "handlerMs": 26.2,
+              "settledMs": 63
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 3.7,
+          "settledMs": 33.5,
+          "samples": [
+            {
+              "handlerMs": 3.7,
+              "settledMs": 54
+            },
+            {
+              "handlerMs": 4,
+              "settledMs": 33.5
+            },
+            {
+              "handlerMs": 3.2,
+              "settledMs": 33.1
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 54.8,
+          "settledMs": 82.2,
+          "samples": [
+            {
+              "handlerMs": 54.8,
+              "settledMs": 82.2
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.5,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7
+        ],
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 5760
+      },
+      "liveRows": 15,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 9.05,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 9.07,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 9.13,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 9.16,
+          "nodes": 1457,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        29.2,
+        53.9,
+        26.3,
+        37.4,
+        26.9,
+        38.1,
+        54.7,
+        34,
+        40.2,
+        40,
+        25,
+        35,
+        39.5,
+        50,
+        26.8,
+        32.2,
+        36.3,
+        52.9,
+        30,
+        50.8,
+        26.3,
+        35.2,
+        40.6,
+        47,
+        32.7,
+        67.6,
+        28.3,
+        65,
+        33.4,
+        38
+      ],
+      "longTaskCount": 3,
+      "maxLongTaskMs": 82,
+      "reloadVerified": true
+    },
+    {
+      "width": 1440,
+      "cpu": 1,
+      "size": 10000,
+      "loadMs": 339.8,
+      "actions": {
+        "search": {
+          "handlerMs": 3.8,
+          "settledMs": 32.8,
+          "samples": [
+            {
+              "handlerMs": 6.7,
+              "settledMs": 32
+            },
+            {
+              "handlerMs": 3.8,
+              "settledMs": 32.8
+            },
+            {
+              "handlerMs": 2.5,
+              "settledMs": 33.7
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 3.9,
+          "settledMs": 33.5,
+          "samples": [
+            {
+              "handlerMs": 5,
+              "settledMs": 33.5
+            },
+            {
+              "handlerMs": 3.9,
+              "settledMs": 33.5
+            },
+            {
+              "handlerMs": 3.1,
+              "settledMs": 33.7
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 14.1,
+          "settledMs": 43.2,
+          "samples": [
+            {
+              "handlerMs": 14.1,
+              "settledMs": 43.2
+            },
+            {
+              "handlerMs": 10.3,
+              "settledMs": 43.6
+            },
+            {
+              "handlerMs": 15.7,
+              "settledMs": 41.5
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 25.1,
+          "settledMs": 61.5,
+          "samples": [
+            {
+              "handlerMs": 12.6,
+              "settledMs": 46.7
+            },
+            {
+              "handlerMs": 28.4,
+              "settledMs": 77.8
+            },
+            {
+              "handlerMs": 25.1,
+              "settledMs": 61.5
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 5.2,
+          "settledMs": 33.3,
+          "samples": [
+            {
+              "handlerMs": 8.1,
+              "settledMs": 58.7
+            },
+            {
+              "handlerMs": 5.2,
+              "settledMs": 33.3
+            },
+            {
+              "handlerMs": 4,
+              "settledMs": 33.3
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 78,
+          "settledMs": 103.3,
+          "samples": [
+            {
+              "handlerMs": 78,
+              "settledMs": 103.3
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.5,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.6,
+          16.7
+        ],
+        "p95Ms": 16.8,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 5760
+      },
+      "liveRows": 15,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 14.02,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 14.04,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 14.1,
+          "nodes": 1457,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 14.13,
+          "nodes": 1457,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        29.1,
+        34.7,
+        34.2,
+        34.3,
+        29.5,
+        34.3,
+        40.4,
+        92.9,
+        32.2,
+        35.1,
+        29.4,
+        37.2,
+        42,
+        32.4,
+        37.6,
+        34.2,
+        28.3,
+        66.4,
+        41.4,
+        27.5,
+        21.1,
+        39.1,
+        40.3,
+        44.2,
+        40.9,
+        42.5,
+        32.7,
+        57.6,
+        25.1,
+        50.3
+      ],
+      "longTaskCount": 2,
+      "maxLongTaskMs": 82,
+      "reloadVerified": true
+    },
+    {
+      "width": 390,
+      "cpu": 4,
+      "size": 100,
+      "loadMs": 852.8,
+      "actions": {
+        "search": {
+          "handlerMs": 7.9,
+          "settledMs": 33.4,
+          "samples": [
+            {
+              "handlerMs": 12.4,
+              "settledMs": 33.8
+            },
+            {
+              "handlerMs": 7.9,
+              "settledMs": 33.4
+            },
+            {
+              "handlerMs": 7.5,
+              "settledMs": 32.7
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 14,
+          "settledMs": 33.6,
+          "samples": [
+            {
+              "handlerMs": 19.7,
+              "settledMs": 38.7
+            },
+            {
+              "handlerMs": 14,
+              "settledMs": 33.6
+            },
+            {
+              "handlerMs": 10.2,
+              "settledMs": 33.3
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 56.6,
+          "settledMs": 74.5,
+          "samples": [
+            {
+              "handlerMs": 57.3,
+              "settledMs": 83.6
+            },
+            {
+              "handlerMs": 51.7,
+              "settledMs": 74.5
+            },
+            {
+              "handlerMs": 56.6,
+              "settledMs": 68.4
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 108.8,
+          "settledMs": 227.8,
+          "samples": [
+            {
+              "handlerMs": 51.3,
+              "settledMs": 205.1
+            },
+            {
+              "handlerMs": 113.3,
+              "settledMs": 227.8
+            },
+            {
+              "handlerMs": 108.8,
+              "settledMs": 251.8
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 10.3,
+          "settledMs": 50.3,
+          "samples": [
+            {
+              "handlerMs": 11,
+              "settledMs": 149.1
+            },
+            {
+              "handlerMs": 10.3,
+              "settledMs": 50.3
+            },
+            {
+              "handlerMs": 10.1,
+              "settledMs": 33.1
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 40.1,
+          "settledMs": 67.6,
+          "samples": [
+            {
+              "handlerMs": 40.1,
+              "settledMs": 67.6
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.8,
+          16.5,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6
+        ],
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 4564
+      },
+      "liveRows": 12,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 4.03,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 4.05,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 4.08,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 4.14,
+          "nodes": 1442,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        77.7,
+        64.9,
+        83.3,
+        70.3,
+        80,
+        55.7,
+        79,
+        71,
+        93.5,
+        69.6,
+        77.8,
+        67.1,
+        79.9,
+        62.9,
+        70.2,
+        56,
+        72.9,
+        57.5,
+        76,
+        64.7,
+        77.4,
+        109.8,
+        88.6,
+        68.5,
+        65.3,
+        59.5,
+        70.5,
+        53.2,
+        80.4,
+        68.3
+      ],
+      "longTaskCount": 43,
+      "maxLongTaskMs": 181,
+      "reloadVerified": true
+    },
+    {
+      "width": 390,
+      "cpu": 4,
+      "size": 1000,
+      "loadMs": 806.1,
+      "actions": {
+        "search": {
+          "handlerMs": 11.2,
+          "settledMs": 33.1,
+          "samples": [
+            {
+              "handlerMs": 24.5,
+              "settledMs": 50.8
+            },
+            {
+              "handlerMs": 10.1,
+              "settledMs": 33.1
+            },
+            {
+              "handlerMs": 11.2,
+              "settledMs": 32.5
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 17,
+          "settledMs": 39.8,
+          "samples": [
+            {
+              "handlerMs": 24.1,
+              "settledMs": 39.8
+            },
+            {
+              "handlerMs": 17,
+              "settledMs": 49.9
+            },
+            {
+              "handlerMs": 13.8,
+              "settledMs": 33.6
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 50.9,
+          "settledMs": 82.2,
+          "samples": [
+            {
+              "handlerMs": 55.9,
+              "settledMs": 83.6
+            },
+            {
+              "handlerMs": 47.8,
+              "settledMs": 73.5
+            },
+            {
+              "handlerMs": 50.9,
+              "settledMs": 82.2
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 82.6,
+          "settledMs": 217.2,
+          "samples": [
+            {
+              "handlerMs": 57.2,
+              "settledMs": 241.3
+            },
+            {
+              "handlerMs": 115.5,
+              "settledMs": 217.2
+            },
+            {
+              "handlerMs": 82.6,
+              "settledMs": 180.6
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 12.1,
+          "settledMs": 50.5,
+          "samples": [
+            {
+              "handlerMs": 14.4,
+              "settledMs": 198.5
+            },
+            {
+              "handlerMs": 12.1,
+              "settledMs": 50.5
+            },
+            {
+              "handlerMs": 10.9,
+              "settledMs": 50.1
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 117.8,
+          "settledMs": 141.6,
+          "samples": [
+            {
+              "handlerMs": 117.8,
+              "settledMs": 141.6
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          33.4,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.5,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7
+        ],
+        "p95Ms": 16.8,
+        "maxMs": 33.4,
+        "framesOver32": 1,
+        "fps": 59.3,
+        "distancePx": 5760
+      },
+      "liveRows": 12,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 4.94,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 4.96,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 4.99,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 5.04,
+          "nodes": 1442,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        66.4,
+        53,
+        75.1,
+        53.3,
+        96.2,
+        70.2,
+        68.8,
+        50.5,
+        62.2,
+        64.9,
+        63.2,
+        58.7,
+        63.4,
+        50.5,
+        66.2,
+        54.3,
+        62.6,
+        54.1,
+        62.9,
+        59.8,
+        122.3,
+        64.7,
+        76.6,
+        60.9,
+        74.9,
+        65.1,
+        83.2,
+        67,
+        91.8,
+        79.4
+      ],
+      "longTaskCount": 36,
+      "maxLongTaskMs": 180,
+      "reloadVerified": true
+    },
+    {
+      "width": 390,
+      "cpu": 4,
+      "size": 5000,
+      "loadMs": 872.6,
+      "actions": {
+        "search": {
+          "handlerMs": 10,
+          "settledMs": 33.8,
+          "samples": [
+            {
+              "handlerMs": 26.7,
+              "settledMs": 38.1
+            },
+            {
+              "handlerMs": 9.3,
+              "settledMs": 31.7
+            },
+            {
+              "handlerMs": 10,
+              "settledMs": 33.8
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 18.8,
+          "settledMs": 35.2,
+          "samples": [
+            {
+              "handlerMs": 22.2,
+              "settledMs": 35.2
+            },
+            {
+              "handlerMs": 18.8,
+              "settledMs": 50.4
+            },
+            {
+              "handlerMs": 18.3,
+              "settledMs": 34.2
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 78.5,
+          "settledMs": 109.8,
+          "samples": [
+            {
+              "handlerMs": 78.5,
+              "settledMs": 109.8
+            },
+            {
+              "handlerMs": 71.2,
+              "settledMs": 93.4
+            },
+            {
+              "handlerMs": 87.4,
+              "settledMs": 116.4
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 149.1,
+          "settledMs": 297.4,
+          "samples": [
+            {
+              "handlerMs": 60.8,
+              "settledMs": 248.5
+            },
+            {
+              "handlerMs": 150.1,
+              "settledMs": 317.3
+            },
+            {
+              "handlerMs": 149.1,
+              "settledMs": 297.4
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 14.9,
+          "settledMs": 50,
+          "samples": [
+            {
+              "handlerMs": 15.8,
+              "settledMs": 181.7
+            },
+            {
+              "handlerMs": 14.9,
+              "settledMs": 49.8
+            },
+            {
+              "handlerMs": 13.9,
+              "settledMs": 50
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 516,
+          "settledMs": 655.7,
+          "samples": [
+            {
+              "handlerMs": 516,
+              "settledMs": 655.7
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.5,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7
+        ],
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 5760
+      },
+      "liveRows": 12,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 9.07,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 9.09,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 9.12,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 9.17,
+          "nodes": 1442,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        77.7,
+        67.9,
+        100.8,
+        70.2,
+        129.2,
+        67.3,
+        83.2,
+        68.7,
+        80.4,
+        62.2,
+        81.8,
+        72.5,
+        83.8,
+        66.1,
+        83,
+        66.6,
+        67.1,
+        63.1,
+        120.5,
+        66.5,
+        91.6,
+        76.2,
+        83,
+        55.1,
+        77.9,
+        54,
+        80.3,
+        56.3,
+        80.4,
+        82.8
+      ],
+      "longTaskCount": 42,
+      "maxLongTaskMs": 544,
+      "reloadVerified": true
+    },
+    {
+      "width": 390,
+      "cpu": 4,
+      "size": 10000,
+      "loadMs": 1194.8,
+      "actions": {
+        "search": {
+          "handlerMs": 16.6,
+          "settledMs": 33.4,
+          "samples": [
+            {
+              "handlerMs": 35.5,
+              "settledMs": 54.6
+            },
+            {
+              "handlerMs": 16.6,
+              "settledMs": 33
+            },
+            {
+              "handlerMs": 12.1,
+              "settledMs": 33.4
+            }
+          ]
+        },
+        "filterFolder": {
+          "handlerMs": 29.4,
+          "settledMs": 50.6,
+          "samples": [
+            {
+              "handlerMs": 29.4,
+              "settledMs": 50.6
+            },
+            {
+              "handlerMs": 46.1,
+              "settledMs": 65
+            },
+            {
+              "handlerMs": 23.3,
+              "settledMs": 50.1
+            }
+          ]
+        },
+        "openCard": {
+          "handlerMs": 93.5,
+          "settledMs": 122,
+          "samples": [
+            {
+              "handlerMs": 82.2,
+              "settledMs": 113
+            },
+            {
+              "handlerMs": 109.9,
+              "settledMs": 138.1
+            },
+            {
+              "handlerMs": 93.5,
+              "settledMs": 122
+            }
+          ]
+        },
+        "switchPrep": {
+          "handlerMs": 103.9,
+          "settledMs": 220.9,
+          "samples": [
+            {
+              "handlerMs": 77.1,
+              "settledMs": 249.5
+            },
+            {
+              "handlerMs": 116,
+              "settledMs": 220.9
+            },
+            {
+              "handlerMs": 103.9,
+              "settledMs": 210.3
+            }
+          ]
+        },
+        "editIngredient": {
+          "handlerMs": 23.4,
+          "settledMs": 66.4,
+          "samples": [
+            {
+              "handlerMs": 23.4,
+              "settledMs": 157.3
+            },
+            {
+              "handlerMs": 20.1,
+              "settledMs": 50
+            },
+            {
+              "handlerMs": 28.5,
+              "settledMs": 66.4
+            }
+          ]
+        },
+        "save": {
+          "handlerMs": 681.3,
+          "settledMs": 719.8,
+          "samples": [
+            {
+              "handlerMs": 681.3,
+              "settledMs": 719.8
+            }
+          ]
+        }
+      },
+      "scroll": {
+        "frames": 90,
+        "gapsMs": [
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.7,
+          16.6,
+          16.7,
+          16.7,
+          16.7,
+          16.7,
+          16.6,
+          16.6,
+          16.7,
+          16.6,
+          16.8,
+          16.6,
+          16.7,
+          16.7,
+          16.6
+        ],
+        "p95Ms": 16.7,
+        "maxMs": 16.8,
+        "framesOver32": 0,
+        "fps": 60,
+        "distancePx": 5760
+      },
+      "liveRows": 12,
+      "heap": [
+        {
+          "opens": 0,
+          "heapMiB": 14.24,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 10,
+          "heapMiB": 14.27,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 20,
+          "heapMiB": 14.3,
+          "nodes": 1442,
+          "listeners": 148
+        },
+        {
+          "opens": 30,
+          "heapMiB": 14.35,
+          "nodes": 1442,
+          "listeners": 148
+        }
+      ],
+      "repeatOpenMs": [
+        98,
+        70.6,
+        81.5,
+        67,
+        99.4,
+        83.4,
+        83.6,
+        81.5,
+        151.6,
+        83.9,
+        100.6,
+        83.1,
+        100.7,
+        72.3,
+        94.4,
+        67.6,
+        83.8,
+        77.7,
+        125.1,
+        92,
+        89.3,
+        70.3,
+        100.8,
+        69.9,
+        98.1,
+        64.7,
+        99.6,
+        75.1,
+        141.5,
+        68.7
+      ],
+      "longTaskCount": 49,
+      "maxLongTaskMs": 698,
+      "reloadVerified": true
+    }
+  ]
+}
