@@ -1,0 +1,74 @@
+name: Publish Kitchen Bureau 1.2 test site
+on:
+  push:
+    branches: [preview/browser]
+    paths: ['preview-hosting/bureau-1-2/**','.github/workflows/bureau-1-2-preview.yml']
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: https://sobaca0808-bit.github.io/kitchen-calculator-test/bureau-1-2/
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch verified packages
+        run: |
+          read -r source run < preview-hosting/bureau-1-2/candidate.txt
+          [[ "$source" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]]
+          for attempt in $(seq 1 50); do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)" != completed || break
+            sleep 15
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '[.head_sha,.head_branch,.conclusion,.path]|join(" ")')" = "$source feature/bureau-1.2.0 success .github/workflows/bureau-professional.yml"
+          echo "SOURCE=$source" >> "$GITHUB_ENV"
+          bash preview-hosting/bureau-1-2/guard.sh
+          gh run download "$run" -n bureau-test-package -D "$RUNNER_TEMP/new"
+          gh run download 46172581132 -n github-pages-sintez-vue3-1 -D "$RUNNER_TEMP/previous"
+          gh run download 46172581132 -n vue3-publication-proof -D "$RUNNER_TEMP/receipt"
+      - name: Verify the previous tree and append one directory
+        run: |
+          python preview-hosting/bureau-1-2/append.py "$RUNNER_TEMP/previous/artifact.tar" "$RUNNER_TEMP/receipt/publication.json" "$RUNNER_TEMP/new/sintez-mery-vue3.zip" "$RUNNER_TEMP/site" "$RUNNER_TEMP/publication.json" "$SOURCE"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages-bureau-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/site
+          retention-days: 7
+      - run: bash preview-hosting/bureau-1-2/guard.sh
+      - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-bureau-${{ github.run_attempt }}
+      - name: Verify served application and ZIP
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,time,urllib.request
+          p=json.load(open(os.environ['RUNNER_TEMP']+'/publication.json'))
+          for name,digest in p['release_https'].items():
+              url=p['url']+name+'?v='+p['source_commit']
+              for retry in range(5):
+                  try:
+                      with urllib.request.urlopen(url,timeout=30) as r:
+                          assert hashlib.sha256(r.read()).hexdigest()==digest,name
+                      break
+                  except Exception:
+                      if retry==4: raise
+                      time.sleep(4)
+          print('Public HTTPS files verified:',len(p['release_https']))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bureau-publication-proof
+          path: ${{ runner.temp }}/publication.json
