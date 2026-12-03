@@ -1,0 +1,52 @@
+name: Check live Kitchen Bureau 1.2 in desktop and mobile Chrome
+on:
+  push:
+    branches: [preview/browser]
+    paths: ['.github/workflows/bureau-1-2-live.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.zip.outputs.sha256 }}
+      bytes: ${{ steps.zip.outputs.bytes }}
+    env:
+      SITE: https://sobaca0808-bit.github.io/kitchen-calculator-test/bureau-1-2/
+      SOURCE: 69e3bfb92ee51aa37211c4ef92e80cc6247c7e8d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 69e3bfb92ee51aa37211c4ef92e80cc6247c7e8d
+          persist-credentials: false
+      - id: zip
+        run: |
+          curl -fsSL --retry 4 "${SITE}kitchen-bureau-1.2.0.zip" -o "$RUNNER_TEMP/package.zip"
+          python - <<'PY'
+          import zipfile,os,hashlib,json,urllib.request
+          p=os.environ['RUNNER_TEMP']+'/package.zip'
+          with zipfile.ZipFile(p) as z:
+              v=json.loads(z.read('pwa-version.json'))
+              assert v['source_commit']==os.environ['SOURCE'] and z.testzip() is None
+              assert z.read('START.txt').decode('utf8')
+              assert all(hashlib.sha256(z.read(n)).hexdigest()==h for n,h in v['files'].items())
+              live=urllib.request.urlopen(os.environ['SITE']+'pwa-version.json').read()
+              assert live==z.read('pwa-version.json')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('sha256='+hashlib.sha256(open(p,'rb').read()).hexdigest(),file=f)
+              print('bytes='+str(os.stat(p).st_size),file=f)
+          PY
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --prefix "$RUNNER_TEMP/live-tools" --no-audit --ignore-scripts playwright@1.62.1
+      - run: NODE_PATH="$RUNNER_TEMP/live-tools/node_modules" CHROMIUM_PATH=/usr/bin/google-chrome WORKSPACE_REVIEW_URL="$SITE" WORKSPACE_REVIEW_SHA="$SOURCE" WORKSPACE_REVIEW_REPORTS="$RUNNER_TEMP/screens" node tests/workspace-review.browser.test.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bureau-live-browser-evidence
+          path: ${{ runner.temp }}/screens
+  receipt:
+    needs: check
+    runs-on: ubuntu-latest
+    name: ZIP · ${{ needs.check.outputs.bytes }} bytes · ${{ needs.check.outputs.sha256 }}
+    steps:
+      - run: echo "Live public package and both browser widths verified"
