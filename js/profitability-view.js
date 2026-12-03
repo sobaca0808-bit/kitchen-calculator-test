@@ -28,7 +28,7 @@
     return `<div data-profit="${name}"><dt>${label}</dt><dd class="profitability-value">${esc(format(amount))}</dd></div>`;
   }
   function render(state, recipeId, options = {}) {
-    const result = Profitability.calculate(state,recipeId);
+    const result = Profitability.calculate(state,recipeId,options.computedFood);
     const invalid = !!options.invalid, foodInvalid = !!options.foodInvalid;
     const status = invalid ? 'invalid-input' : foodInvalid ? 'invalid-food-input' : result.status;
     const ready = !invalid && !foodInvalid && status === 'ready';

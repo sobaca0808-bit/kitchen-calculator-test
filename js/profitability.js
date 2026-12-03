@@ -11,7 +11,7 @@
 
   // This module consumes the existing food calculation. Packaging and operating
   // expenses are deliberately outside its per-portion profitability basis.
-  function calculate(state, recipeId) {
+  function calculate(state, recipeId, computedFood) {
     const output = {
       sellingPrice:null, foodCostPerPortion:null, grossProfitPerPortion:null,
       markupPercent:null, grossMarginPercent:null, foodCostPercent:null,
@@ -34,7 +34,7 @@
     }
     output.sellingPrice=recipe.sellingPrice ?? null;
     let food;
-    try { food=C.calcRecipe(state,recipeId); }
+    try { food=computedFood ?? C.calcRecipe(state,recipeId); }
     catch (_) {
       output.issues.push('Не удалось рассчитать продуктовую себестоимость блюда.');
       return output;

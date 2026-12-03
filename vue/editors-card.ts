@@ -1,7 +1,7 @@
 import { createStaticVNode, defineComponent, Fragment, h, type VNodeChild } from 'vue'
 
 interface Amount {quantity: number | null; unit:string}
-interface CardRow {id:string; refId:string|null; name:string; note:string; isPrep:boolean; total:Amount; perPortion:Amount}
+interface CardRow {id:string; refId:string|null; name:string; note:string; isPrep:boolean; estimatedMass?:boolean; total:Amount; perPortion:Amount}
 const quantityFormatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8,useGrouping:false})
 const massFormatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3,useGrouping:false})
 const moneyFormatter=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2,maximumFractionDigits:2})
@@ -44,7 +44,7 @@ function header(model:any, title:string, options:any) {
   ]
   return [h('p',{class:'eyebrow'},title),h('div',{class:'unified-recipe-hero'},[
     h('div',{class:'unified-recipe-name'},[h('h1',recipe.name),h('div',{class:'unified-recipe-chips'},[
-      h('span',[icon('portion'),count(recipe.portions)+' порции']),h('span',[icon('clock'),minutes==null?'Время не задано':count(minutes)+' мин'])]),
+      recipe.menu?.category&&h('span',recipe.menu.category),h('span',[icon('portion'),count(recipe.portions)+' порции']),h('span',[icon('clock'),minutes==null?'Время не задано':count(minutes)+' мин'])]),
       !result.complete&&model.mode!=='chef'&&h('p',{class:'unified-incomplete'},'Стоимость неполная · уточните ингредиенты'),
       h('button',{type:'button',class:'favorite-recipe','aria-pressed':String(favorite)},favorite?'★ В избранном':'☆ В избранное')]),
     h('div',{class:'unified-recipe-photo'},[h('div',{id:'card-photos'}),h('button',{type:'button',class:'unified-photo-edit','aria-label':'Добавить или изменить фотографии блюда'},'▧')]),
@@ -52,12 +52,12 @@ function header(model:any, title:string, options:any) {
   ]),h('p',{class:'card-portions'},'Количество порций: '+count(recipe.portions)),minutes!=null&&h('p',{class:'unified-print-time'},'Время приготовления: '+count(minutes)+' мин')]
 }
 function details(recipe:any) {
-  return [recipe.technology?.trim() && h('h2','Способ приготовления'),recipe.technology?.trim() && h('div',{class:'card-text recipe-technology'},recipe.technology),
+  return [recipe.processingNote && h('p',{class:'card-text'},'Обработка: '+recipe.processingNote),recipe.technology?.trim() && h('h2','Способ приготовления'),recipe.technology?.trim() && h('div',{class:'card-text recipe-technology'},recipe.technology),
     recipe.note?.trim()&&h('h2','Примечания'),recipe.note?.trim()&&h('div',{class:'card-text recipe-notes'},recipe.note)]
 }
 function ingredientName(row:CardRow) {
   const note=row.note && h('div',{class:'card-text ingredient-note'},row.note)
-  if(!row.isPrep)return h('td',[row.name,note])
+  if(!row.isPrep)return h('td',[row.name,row.estimatedMass && h('small',' · Масса рассчитана по партии'),note])
   return h('td',[h('span',{class:'classic-ingredient-label',style:{display:'contents'}},[
     h('span',{class:'classic-ingredient-title',style:{display:'contents'}},row.name),
     h('span',{class:'prep-label'},'Полуфабрикат'),note])])
@@ -67,7 +67,8 @@ function table(model:any,chef:boolean) {
   const columns=chef ? ['Ингредиент','На 1 порцию',...(batch?['Всего на '+count(recipe.portions)+' порций']:[])] : ['Ингредиент','Кол-во','Выход, г','Цена за ед.','Сумма']
   const td=(klass:string,text:string)=>h('td',{class:klass},text)
   const rows=model.rows.map((row:CardRow,index:number)=>{
-    const values:VNodeChild[]=[ingredientName(row)]
+    const steps=recipe.ingredients[index].processing;
+    const values:VNodeChild[]=[ingredientName(steps?{...row,note:[row.note,steps.name,steps.stages.join(' → ')+'% выхода'].filter(Boolean).join(' · ')}:row)]
     if(chef){values.push(td('chef-per-portion',serving(row.perPortion)));if(batch)values.push(td('chef-total',serving(row.total)))}
     else {
       const source=recipe.ingredients[index], calc=result.rows[index]
@@ -95,7 +96,7 @@ function businessCard(state:any,model:any,options:any) {
   const adjusted=options.expenseResult, computed=(v:number)=>Number.isFinite(v)?money(v):'не рассчитано'
   if(!Number.isFinite(total))throw Error('Слишком большая полная себестоимость. Уменьшите количество порций.')
   return [...header(model,'КАЛЬКУЛЯЦИОННАЯ КАРТА',options),table(model,false),
-    business&&section(kitchen.KitchenPackagingUI.renderCard(state,recipe,n,true)),business&&h('div',{id:'recipe-expense-control',class:'recipe-expense-control'}),
+    h('section',{class:'bureau-finances','aria-label':'Калькуляция'},[business&&section(kitchen.KitchenPackagingUI.renderCard(state,recipe,n,true)),business&&h('div',{id:'recipe-expense-control',class:'recipe-expense-control'}),
     h('p',{class:'card-raw-mass'},'Общая масса ингредиентов: '+(rawMass==null?'неизвестна — задайте коэффициенты массы':mass(rawMass)+' г')),
     h('p',{class:'card-yield'},[h('strong','Выход готового блюда: '+(yieldGrams==null?'неизвестен — уточните массу компонентов':mass(yieldGrams)+' г'))]),
     business&&recipe.packaging?.length>0&&h('p',{class:'food-cost'},'Себестоимость ингредиентов: '+money(result.knownCost)+(result.complete?'':' (неполно)')),
@@ -104,7 +105,7 @@ function businessCard(state:any,model:any,options:any) {
       h('p',{class:'portion-cost'},'На одну порцию с расходами: '+computed(adjusted.fullCostPerPortion))]
     : [h('p',{class:'card-cost'},(complete?'Общая себестоимость':'Известная часть стоимости (расчёт неполный)')+': '+money(total)),h('p',{class:'portion-cost'},'На одну порцию: '+money(total/n)+(complete?'':' (неполно)'))]),
     business&&section(kitchen.KitchenProfitabilityView.render(state,recipe.id)),
-    adjusted&&section(kitchen.KitchenExpensesUI.renderCard(state,recipe.id,n,{result:adjusted,showBreakdown:false})),
+    adjusted&&section(kitchen.KitchenExpensesUI.renderCard(state,recipe.id,n,{result:adjusted,showBreakdown:false}))]),
     ...details(recipe)]
 }
 export const RecipeCard=defineComponent({

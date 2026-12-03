@@ -21,7 +21,7 @@
     business:{name:'Для бизнеса',description:'Себестоимость, расходы и управление затратами',primary:['recipes','calculator','expenses','products','prep','packaging']}
   };
   const status=document.getElementById('sintez-status');let visited=false,currentMode=null,pwaError='';
-  document.title='СИНТЕЗ МЕРЫ — кухонный калькулятор';
+  document.title='СИНТЕЗ МЕРЫ — кухонное бюро';
   function meta(){document.querySelector('meta[name="theme-color"]').content=KitchenAppearance.THEMES[KitchenAppearance.current()].color;}
   function route(section,mode=currentMode,clearHash=false){const u=new URL(location.href);if(section)u.searchParams.set('section',section);else u.searchParams.delete('section');if(mode)u.searchParams.set('mode',mode);else u.searchParams.delete('mode');if(clearHash)u.hash='';history.replaceState(history.state,'',u);}
   function resumeState(){document.querySelectorAll('[data-sintez-resume]').forEach(b=>b.hidden=!visited);document.querySelector('[data-sintez-mode-back]').hidden=!currentMode;document.getElementById('sintez-work-context').textContent=currentMode?modes[currentMode].name:'СИНТЕЗ МЕРЫ';}

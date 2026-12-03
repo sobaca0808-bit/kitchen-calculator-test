@@ -86,7 +86,7 @@ async function main() {
     assert.equal(saved.packaging.length,rows);
     assert.equal(saved.packaging[0].quantity,2.5);
     assert.equal(saved.photoIds.filter(Boolean).length,2);
-    await page.locator('[data-info=help]').click();
+    await page.locator('.sintez-header [data-info=help], .unified-footer [data-info=help]').first().click();
     assert.match(await page.locator('#unified-info-body').innerText(),/JSON/);
     await page.locator('#unified-info-close').click();
     await page.locator('.sintez-settings-access').click();

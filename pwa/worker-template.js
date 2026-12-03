@@ -81,7 +81,7 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       const response = await verifiedFetch(asset);await cache.put(key, response.clone());return response;
     } catch (_) {
-      return new Response(navigation ? '<!doctype html><html lang="ru"><meta name="viewport" content="width=device-width"><title>Кухонный калькулятор</title><h1>Автономная копия недоступна</h1><p>Подключитесь к интернету и откройте приложение снова. Сохранённые рецепты остаются в браузере.</p></html>' : 'Offline asset unavailable', {status: 503, headers: {'Content-Type': navigation ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8'}});
+      return new Response(navigation ? '<!doctype html><html lang="ru"><meta name="viewport" content="width=device-width"><title>Кухонное бюро</title><h1>Автономная копия недоступна</h1><p>Подключитесь к интернету и откройте приложение снова. Сохранённые рецепты остаются в браузере.</p></html>' : 'Offline asset unavailable', {status: 503, headers: {'Content-Type': navigation ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8'}});
     }
   })());
 });

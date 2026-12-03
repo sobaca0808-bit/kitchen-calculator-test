@@ -14,7 +14,7 @@ class UnifiedBuild(unittest.TestCase):
         root,version=self.build('pwa');manifest=json.loads((root/'manifest.webmanifest').read_text())
         self.assertEqual({k:manifest[k] for k in ['id','start_url','scope','display']},{'id':'/kitchen-calculator-test/pwa/','start_url':'./?source=pwa','scope':'./','display':'standalone'})
         self.assertEqual(version['storage_names'],module.PWA_NAMES)
-        self.assertEqual(manifest['name'],'СИНТЕЗ МЕРЫ');self.assertEqual(manifest['short_name'],'Синтез меры')
+        self.assertEqual(manifest['name'],'Кухонное бюро — Синтез Меры');self.assertEqual(manifest['short_name'],'Кухонное бюро')
         self.assertEqual(version['presentation_key'],'kitchen-calculator-pwa-presentation-seen-v1')
     def test_review_stand_reuses_sintez_data_but_never_live_pwa_data(self):
         root,version=self.build();manifest=json.loads((root/'manifest.webmanifest').read_text())
@@ -28,7 +28,7 @@ class UnifiedBuild(unittest.TestCase):
         hashes=json.loads((ROOT/'pwa/brand-hashes.json').read_text())
         for name,digest in hashes.items():self.assertEqual(hashlib.sha256((ROOT/'icons/sintez'/name).read_bytes()).hexdigest(),digest)
         root,_=self.build();manifest=json.loads((root/'manifest.webmanifest').read_text())
-        self.assertEqual(len(manifest['icons']),4)
+        self.assertEqual(len(manifest['icons']),2)
         for icon in manifest['icons']:
             with Image.open(root/icon['src']) as im:self.assertEqual(im.size,tuple(map(int,icon['sizes'].split('x'))))
         html=(root/'index.html').read_text();self.assertIn('apple-touch-icon',html);self.assertIn('favicon.ico',html)
@@ -37,7 +37,7 @@ class UnifiedBuild(unittest.TestCase):
         self.assertEqual((a/'sw.js').read_bytes(),(b/'sw.js').read_bytes())
         config=json.loads(re.search(r'const BUILD = (.*); // PWA_BUILD',(a/'sw.js').read_text())[1])
         self.assertEqual(config['revision'],first['revision'])
-        self.assertEqual(len(config['assets']),79)
+        self.assertEqual(len(config['assets']),80)
         self.assertIn('assets/sintez-matte.svg',first['files'])
         self.assertIn('assets/workspace-review.css',first['files'])
         self.assertIn('presentation.html',first['files'])
@@ -59,7 +59,7 @@ class UnifiedBuild(unittest.TestCase):
         self.assertTrue(set(v['storage_names'].values()).isdisjoint(module.SINTEZ_NAMES.values()))
         self.assertTrue(set(v['storage_names'].values()).isdisjoint(module.PWA_NAMES.values()))
         self.assertEqual(v['presentation_key'],'kitchen-calculator-finance-presentation-seen-v1')
-        self.assertEqual(v['offline_assets'],79)
+        self.assertEqual(v['offline_assets'],80)
         for name in ['js/financial-journal.js','js/financial-journal-ui.js','assets/financial-journal.css']:self.assertIn(name,v['files'])
         self.assertIn('Отдельная тестовая база',(root/'index.html').read_text())
 
@@ -70,7 +70,7 @@ class UnifiedBuild(unittest.TestCase):
         self.assertTrue(set(v['storage_names'].values()).isdisjoint(module.FINANCE_NAMES.values()))
         self.assertTrue(set(v['storage_names'].values()).isdisjoint(module.SINTEZ_NAMES.values()))
         self.assertEqual(v['presentation_key'],'kitchen-calculator-expenses-presentation-seen-v1')
-        self.assertEqual(v['offline_assets'],79)
+        self.assertEqual(v['offline_assets'],80)
         self.assertIn('js/expense-allocation.js',v['files'])
 
     def test_unsafe_external_and_parent_asset_paths_are_rejected(self):
@@ -114,13 +114,13 @@ class UnifiedBuild(unittest.TestCase):
         root,version=self.build('homebook');manifest=json.loads((root/'manifest.webmanifest').read_text())
         self.assertEqual(manifest['id'],'/kitchen-calculator-test/sintez-home-book/')
         self.assertEqual(version['storage_names'],module.SINTEZ_NAMES)
-        self.assertEqual(version['offline_assets'],79)
+        self.assertEqual(version['offline_assets'],80)
 
     def test_classic_stand_keeps_existing_names_and_caches_single_shared_style(self):
         root,version=self.build('classic');manifest=json.loads((root/'manifest.webmanifest').read_text())
         self.assertEqual(manifest['id'],'/kitchen-calculator-test/sintez-classic/')
         self.assertEqual(version['storage_names'],module.SINTEZ_NAMES)
-        self.assertEqual(version['offline_assets'],79)
+        self.assertEqual(version['offline_assets'],80)
         self.assertIn('assets/classic-dark-glass.css',version['files'])
 
 if __name__=='__main__':unittest.main()

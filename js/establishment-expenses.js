@@ -26,7 +26,7 @@
     }
     Object.assign(result,{status:'ready',monthlyTotal,perPortion});return result;
   }
-  function calculate(state,id,portions){
+  function calculate(state,id,portions,computedFood){
     const recipe=state?.recipes?.find(r=>r.id===id);
     const distribution=state?.financialJournal?.allocationPeriod?A.resolve(state.financialJournal,recipe?.sellingPrice):allocation(state?.establishmentExpenses);
     const result={...distribution,foodPerPortion:null,packagingPerPortion:null,fullCostPerPortion:null,totalCost:null,expenseTotal:null,sellingPrice:null,profitPerPortion:null,marginPercent:null,portions:null};
@@ -35,7 +35,7 @@
     if(!positive(base)||!positive(count)){result.status='invalid-portions';result.issues=['Укажите количество порций больше нуля.'];return result;}
     result.portions=count;
     if(distribution.status!=='ready')return result;
-    let food,packaging;try{food=C.calcRecipe(state,id);packaging=P.calculate(state,recipe,base);}catch(error){result.status='incomplete-food';result.issues=['Не удалось рассчитать ингредиенты и упаковку: '+error.message];return result;}
+    let food,packaging;try{food=computedFood ?? C.calcRecipe(state,id);packaging=P.calculate(state,recipe,base);}catch(error){result.status='incomplete-food';result.issues=['Не удалось рассчитать ингредиенты и упаковку: '+error.message];return result;}
     if(!food.complete||!packaging.complete){result.status='incomplete-food';result.issues=['Уточните цены, количества, выход полуфабрикатов и упаковку. Неполная калькуляция не считается полной себестоимостью.'];return result;}
     const foodCost=food.knownCost/base,packCost=packaging.knownCost/base,full=foodCost+packCost+distribution.perPortion,total=full*count,expenseTotal=distribution.perPortion*count;
     if(![foodCost,packCost,full,total,expenseTotal].every(valid)||(food.knownCost>0&&foodCost===0)||(packaging.knownCost>0&&packCost===0)||(full>0&&total===0)||(distribution.perPortion>0&&expenseTotal===0)){

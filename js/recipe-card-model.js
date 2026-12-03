@@ -54,6 +54,7 @@
       if (!reference) issues.push('Выберите продукт или полуфабрикат.');
       if (perPortion.quantity == null || total.quantity == null) issues.push('Уточните готовое количество ингредиента.');
       return {id:row.id,refId:row.refId,name:reference?.name || 'Ингредиент не выбран',isPrep,
+        ...(product?.packPieces && row.unit==='pcs' && view.result.rows[index].massGrams!=null ? {estimatedMass:true} : {}),
         perPortion,total,note:row.note || '',issues};
     });
     return {view,perPortionView:single,mode,rows};

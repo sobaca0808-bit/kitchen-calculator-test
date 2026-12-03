@@ -174,6 +174,18 @@
   function normalize(input) {
     object(input, 'Данные');
     if(input.financialJournal!==undefined)input.financialJournal=FinancialJournal.validate(input.financialJournal);
+    if(input.bureauBook!==undefined){
+      const book=input.bureauBook;object(book,'Записная книжка');
+      if(!Array.isArray(book.records)||!Array.isArray(book.history))fail('Проверьте справочник и историю расчётов.');
+      for(const row of [...book.records,...book.history]){
+        object(row,'Запись бюро');text(row.id,'Идентификатор записи',true,200);object(row.fields,'Параметры записи');
+        if(!Object.values(row.fields).every(v=>['string','number','boolean'].includes(typeof v)))fail('Проверьте параметры записи.');
+      }
+      for(const r of book.records){
+        if(!['Плотность','Коэффициент'].includes(r.kind)||typeof r.fields.product!=='string'||typeof r.fields.method!=='string')fail('Некорректная запись справочника.');
+        if(r.kind==='Плотность'?!(Number.isFinite(r.density)&&r.density>0):!(Number.isFinite(r.yieldPct)&&r.yieldPct>=0))fail('Неверное значение коэффициента.');
+      }
+    }
     if (input.version !== 1) fail('Неподдерживаемая версия данных. Ожидается версия 1.');
     if (!Array.isArray(input.products) || !Array.isArray(input.recipes)) fail('В файле должны быть списки products и recipes.');
     const ids = new Set();
@@ -204,7 +216,11 @@
     const products = input.products.map((item, index) => {
       const label = 'Продукт ' + (index + 1);
       object(item, label);
-      return extensions(item,['id','name','aliases','price','packQuantity','unit','massPerPiece','gramsPerMl','note'],{
+      const counted=Object.hasOwn(item,'packPieces');
+      if(counted && (item.unit==='pcs' || (item.packPieces!==null && (!Number.isSafeInteger(item.packPieces)||item.packPieces<=0||!(item.packQuantity>0)))))
+        fail(label + ': для комбинированного учёта укажите массу или объём партии и целое число штук.');
+      return extensions(item,['id','name','aliases','price','packQuantity','unit','massPerPiece','gramsPerMl','note','packPieces'],{
+        ...(counted?{packPieces:item.packPieces}:{}),
         id: id(item.id, label + ', id'), name: text(item.name, label + ', название', true, 500),
         aliases: text(item.aliases, label + ', слова для поиска'),
         price: number(item.price, label + ', цена'),
@@ -239,6 +255,11 @@
       }
       if (item.sellingPrice !== undefined && item.type !== 'dish') fail(label + ': цена продажи задаётся только для блюда.');
       if (['photoId','photo','photoIds','photos'].filter(key=>item[key] !== undefined).length > 1) fail(label + ': разные форматы фотографий не могут присутствовать одновременно.');
+      if(item.menu!==undefined){
+        object(item.menu,label);if(item.type!=='dish')fail('В меню публикуются только блюда.');
+        for(const key of ['description','category','subcategory'])if(item.menu[key]!==undefined)text(item.menu[key],label,false,1000);
+        if(item.menu.published!==undefined)boolean(item.menu.published,label);
+      }
       function photoSlots(value, embedded) {
         if (!Array.isArray(value) || value.length > 2) fail(label + ': допустимо не больше двух фотографий.');
         return Array.from(value, (entry, slot)=>entry === null ? null : embedded ? photo(entry,label+', фото '+(slot+1)) : photoId(entry,label+', фото '+(slot+1)));
@@ -278,6 +299,11 @@
         ingredients: item.ingredients.map((row, rowIndex) => {
           const prefix = label + ', строка ' + (rowIndex + 1);
           object(row, prefix);
+          if(row.processing!==undefined){
+            object(row.processing,prefix);
+            if(!Array.isArray(row.processing.stages)||row.processing.stages.length>100||!row.processing.stages.every(v=>Number.isFinite(v)&&v>=0))fail(prefix+': проверьте этапы обработки.');
+            text(row.processing.name,prefix);
+          }
           return extensions(row,['id','refId','quantity','unit','lossPercent','outputGrams','note'],{
             id: id(row.id, prefix + ', id'),
             refId: row.refId == null ? null : text(row.refId, prefix + ', ссылка', true, 200),
@@ -311,6 +337,7 @@
         if (product) {
           const from = dimension(row.unit), to = dimension(product.unit);
           const compatible = from === to ||
+            (from==='count' && Object.hasOwn(product,'packPieces')) ||
             ([from, to].includes('count') && [from, to].includes('mass') && product.massPerPiece !== null) ||
             ([from, to].includes('volume') && [from, to].includes('mass') && product.gramsPerMl !== null) ||
             ([from, to].includes('volume') && [from, to].includes('count') && product.gramsPerMl !== null && product.massPerPiece !== null);

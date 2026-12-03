@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 
 export const titles = {
   dashboard:'Главная', calculator:'Калькулятор', recipes:'Мои рецепты', products:'Продукты',
-  prep:'Заготовки', cards:'Технологические карты', processing:'Выходы и потери',
+  prep:'Полуфабрикаты', cards:'Технологические карты', processing:'Выходы и потери',
   scaling:'Пересчёт порций', analysis:'Себестоимость', packaging:'Упаковка и фасовка',
   expenses:'Расходы заведения', financials:'Финансовые показатели', favorites:'Избранное',
 }

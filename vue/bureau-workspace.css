@@ -1,0 +1,78 @@
+/* Professional workspace. The print documents keep their own ink and page styles. */
+@media screen {
+  :root[data-classic-glass][data-sintez-unified][data-default-kitchen-theme] {
+    --cdg-page:#102820; --cdg-panel:#193a30; --cdg-sub:#214437; --cdg-field:#112f26;
+    --cdg-text:#f0f7ef; --cdg-muted:#b6cdc1; --cdg-line:#39594a; --cdg-edge:#587666;
+    --cdg-accent:#a3e6ba; --cdg-button:#254a3b; --cdg-active:#316447;
+    --cdg-primary:#306c50; --cdg-hover:#345c48; --cdg-glow:transparent;
+    --cdg-rim:inset 0 1px 0 #ffffff09;
+    --g-card:var(--cdg-sub); --g-hover:var(--cdg-hover); --g-selected:var(--cdg-active);
+    --g-panel-fallback:var(--cdg-panel); --g-select:var(--cdg-field); --g-shadow:0 2px 8px #08130d1a;
+    --review-glass:var(--cdg-sub);
+  }
+  :root[data-classic-glass][data-sintez-unified][data-default-kitchen-theme]:is([data-kitchen-theme=sage],:not([data-kitchen-theme])) {
+    color-scheme:light; --cdg-page:#e3ede3; --cdg-panel:#f6fbf3; --cdg-field:#fcfffa;
+    --cdg-sub:#e0eddc; --cdg-text:#233c2c; --cdg-muted:#46614d; --cdg-line:#b8cdbb;
+    --cdg-edge:#859e87; --cdg-accent:#285d3b; --cdg-hover:#d6e7d2;
+    --cdg-button:var(--cdg-panel); --cdg-primary:var(--cdg-sub); --cdg-active:#c4ddc3;
+    --cdg-danger:#8d3549; --cdg-danger-fill:#fff1f4;
+  }
+  :root[data-classic-glass][data-sintez-unified][data-default-kitchen-theme]:not([data-kitchen-theme]) {
+    --cdg-page:#f0e5eb; --cdg-panel:#fff8fc; --cdg-field:#fffcfe; --cdg-sub:#f4e3eb;
+    --cdg-text:#412d39; --cdg-muted:#6a4b60; --cdg-line:#d8bfcf; --cdg-edge:#b289a2;
+    --cdg-accent:#833e60; --cdg-hover:#f1d8e6; --cdg-active:#e9c6d8;
+  }
+  html[data-sintez-unified][data-classic-glass] body::before,
+  html[data-sintez-unified][data-classic-glass] body::after {display:none;}
+  html[data-sintez-unified] #sintez-shell .sintez-header {
+    min-height:72px;margin:12px 0 16px;padding:8px 16px;gap:8px;align-items:center;
+    border:1px solid var(--g-line);border-radius:16px;background:var(--g-panel);
+    box-shadow:var(--g-shadow);backdrop-filter:none;
+  }
+  html[data-sintez-unified] #sintez-shell .unified-brand {gap:12px;font-size:1.28rem;font-weight:650;letter-spacing:0;color:var(--g-ink);}
+  html[data-sintez-unified] #sintez-shell .unified-brand img {width:52px;height:52px;}
+  html[data-sintez-unified] #sintez-shell .unified-brand>span {padding:0;border:0;}
+  html[data-sintez-unified] #sintez-shell .unified-brand small {display:block;font-size:.66rem;letter-spacing:.13em;margin:0 0 4px;color:var(--g-accent);}
+  .bureau-modes {display:flex;gap:4px;padding:3px;border:1px solid var(--g-line);border-radius:12px;background:var(--cdg-field);margin-inline:auto;}
+  #sintez-shell .bureau-modes button {border-radius:8px;padding:6px 12px;font-size:.92rem;}
+  #sintez-shell .bureau-help {width:44px;font-size:1.2rem;}
+  html[data-sintez-unified] #sintez-shell .sintez-settings-access {padding:8px 12px;border-radius:12px;font-size:.9rem;}
+  html[data-classic-glass][data-sintez-unified] :is(#unified-sidebar,.library,.recipe-card,.sintez-setting,.unified-footer,#unified-info,.card-controls,.profitability-card,.bureau-desk,.form-actions) {
+    background:var(--cdg-panel);color:var(--cdg-text);border-color:var(--cdg-line);box-shadow:var(--g-shadow);backdrop-filter:none;
+  }
+  html[data-classic-glass] #unified-sidebar #unified-menu .tabs button {height:auto;max-height:none;min-height:44px;padding:8px;border-radius:9px;font-size:.88rem;}
+  html[data-classic-glass] #unified-sidebar #unified-menu .tabs button[data-unified-tool=dashboard] {height:auto;min-height:44px;max-height:none;}
+  html[data-classic-glass] #unified-sidebar .tabs {gap:4px;}
+  html[data-sintez-unified] .unified-metric {background:var(--cdg-sub);border-color:var(--cdg-line);}
+  html[data-sintez-unified] .recipe-card th {background:var(--cdg-sub);color:var(--cdg-text);}
+  .bureau-finances {border-block-start:2px solid var(--cdg-edge);margin-top:16px;padding-top:12px;}
+  html[data-classic-glass] #sintez-settings fieldset:has(#appearance-control),
+  html[data-classic-glass] #sintez-settings #appearance-control {display:block!important;}
+  #sintez-settings .classic-theme-label {display:none;}
+  :root[data-sintez-unified][data-sintez-screen] body>.unified-footer {display:flex!important;}
+  :root[data-sintez-unified][data-sintez-screen] body>.bureau-dialog-host,
+  :root[data-sintez-unified][data-sintez-screen] body>#unified-info[open] {display:block!important;}
+  html[data-sintez-unified][data-sintez-screen=home] #sintez-shell #sintez-home {display:block!important;}
+  html[data-sintez-unified][data-sintez-screen=home] #sintez-shell .sintez-intro {text-align:left;padding:clamp(16px,4vw,48px) 0 12px;margin:0;}
+  #sintez-shell .sintez-intro h1 {font-size:clamp(1.7rem,3.8vw,3rem);letter-spacing:-.03em;color:var(--cdg-text);}
+  .bureau-shortcuts,.bureau-library-links {display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
+  #sintez-shell .bureau-library-links button {flex:1 1 190px;text-align:left;padding:20px;min-height:100px;border-radius:14px;}
+  .bureau-library-links strong,.bureau-library-links small {display:block;}
+  .bureau-library-links strong {font-size:1.15rem;}
+  .bureau-library-links small {margin-top:6px;color:var(--cdg-muted);}
+  html[data-sintez-unified]:not([data-sintez-screen=home]) :is(.bureau-shortcuts,.bureau-library-links) {display:none;}
+  .bureau-desk::backdrop {background:#081b15ad;}
+  .bureau-desk output {background:var(--cdg-sub);color:var(--cdg-accent);padding:10px;border-radius:8px;}
+  @media(max-width:900px) {
+    html[data-sintez-unified] #sintez-shell .sintez-header {display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:4px;padding:8px;}
+    #sintez-shell .bureau-modes {grid-column:1/-1;grid-row:2;margin:4px 0 0;}
+    #sintez-shell .bureau-modes button {flex:1;min-width:0;padding:4px;font-size:.84rem;}
+    html[data-sintez-unified] #sintez-shell .sintez-settings-access {grid-column:4;grid-row:1;padding:8px;}
+    #sintez-shell .sintez-settings-access span {display:none;}
+    html[data-sintez-unified] #sintez-shell .unified-brand {gap:6px;font-size:clamp(.85rem,3vw,1.1rem);}
+    html[data-sintez-unified] #sintez-shell .unified-brand img {width:38px;height:38px;}
+    html[data-sintez-unified] #sintez-home-button {font-size:0;padding:8px;min-width:44px;justify-content:center;gap:0;}
+    html[data-sintez-unified] #unified-sidebar {max-height:none;overflow:visible;}
+    #sintez-shell .bureau-library-links button {min-height:70px;padding:12px;}
+  }
+}

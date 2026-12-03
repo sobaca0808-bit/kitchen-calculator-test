@@ -1,0 +1,45 @@
+name: Professional Kitchen Bureau
+on:
+  push:
+    branches: [feature/bureau-professional]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - run: |
+          node --test $(find tests -name '*.test.js' ! -name '*browser.test.js')
+          python -m pip install Pillow==12.0.0
+          for suite in tests/*.test.py; do python "$suite"; done
+      - run: npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - run: NODE_PATH="$RUNNER_TEMP/tools/node_modules" node tests/bureau-share.browser.test.js dist bureau-proof
+      - run: CHROMIUM_PATH=/usr/bin/google-chrome NODE_PATH="$RUNNER_TEMP/tools/node_modules" node tests/professional-desk.browser.test.js
+      - name: Проверка навигации и восстановления карточек
+        env:
+          NODE_PATH: ${{ runner.temp }}/tools/node_modules
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          KITCHEN_SINTEZ_RUNTIME_ROOT: dist
+          KITCHEN_TEST_URL: http://127.0.0.1:57890/test
+        run: |
+          node tests/bureau-navigation.browser.test.js
+          node tests/import-transaction.browser.test.js
+          node tests/workspace-review.browser.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bureau-card-examples
+          path: bureau-proof
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: bureau-test-package
+          path: dist/sintez-mery-vue3.zip
