@@ -99,5 +99,18 @@
     return {register,request,journal:()=>structuredClone(journal),setOnline(id,on){entry(id).online=on===true},
       list:()=>Array.from(modules.values(),m=>({id:m.id,type:m.type,version:m.version,contract:1,online:m.online,capabilities:[...m.allowed]}))};
   }
-  return Object.freeze({registry,requirements,plan});
+  // The host supplies the actual verification implementation (server or public-key
+  // verifier). The calculator itself never trusts a date or unverified claims.
+  async function licenseStatus(verifier, context) {
+    if(typeof verifier!=='function')return {status:'unconfigured',capabilities:[]};
+    const request={product:'kitchen-bureau',version:context.version,tenantId:identifier(context.tenantId)};
+    if(typeof request.version!=='string'||!request.version)throw Error('Не указана версия приложения.');
+    const reply=await verifier(request);
+    if(!reply || reply.product!==request.product || reply.tenantId!==request.tenantId ||
+       !['free','trial','professional','expired','unavailable'].includes(reply.status) ||
+       !Array.isArray(reply.capabilities) || !reply.capabilities.every(c=>typeof c==='string') ||
+       !Number.isFinite(Date.parse(reply.checkedAt)) || (reply.expiresAt!=null && !Number.isFinite(Date.parse(reply.expiresAt))))throw Error('Некорректный ответ модуля лицензирования.');
+    return {status:reply.status,capabilities:[...reply.capabilities],expiresAt:reply.expiresAt??null,checkedAt:reply.checkedAt};
+  }
+  return Object.freeze({registry,requirements,plan,licenseStatus});
 });

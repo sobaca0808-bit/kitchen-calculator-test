@@ -108,7 +108,7 @@
       if(!editingRecipe())throw Error('Откройте редактирование рецепта.');
       const row=draft.ingredients.find(r=>r.id===id);if(!row)throw Error('Выберите ингредиент.');
       C.processing(1,stages);if(stages.length)row.processing={stages:[...stages],name:String(name)};else delete row.processing;
-      markDirty();updateRecipeSummary();
+      markDirty();renderRows();updateRecipeSummary();
     },
     scale(basis,target,apply){
       if(!editingRecipe()||errors.size||photoEditor?.busy||backupBusy)throw Error('Проверьте поля редактора.');
@@ -844,6 +844,12 @@
     const quantity = $('#qty-'+row.id), unit = $('#unit-'+row.id), loss = $('#loss-'+row.id), output = $('#output-'+row.id);
     quantity.setAttribute('aria-label','Количество ингредиента');unit.setAttribute('aria-label','Единица ингредиента');
     if(row.processing?.profileId){
+      const profile=state.bureauBook?.records.find(p=>p.id===row.processing.profileId);
+      const line=document.createElement('span');
+      line.className='ingredient-tag';
+      line.textContent=row.processing.name+' · v'+row.processing.revision+' · выход '+num(row.processing.stages[0])+' %'
+        +(profile && profile.revision!==row.processing.revision ? ' · есть новая версия профиля' : '');
+      el.querySelector('.autocomplete')?.append(line);
       if(loss)loss.disabled=true;
       if(output)output.disabled=true;
     }

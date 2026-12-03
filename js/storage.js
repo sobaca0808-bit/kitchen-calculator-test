@@ -181,6 +181,7 @@
     if(input.bureauBook!==undefined){
       const book=input.bureauBook;object(book,'Записная книжка');
       if(!Array.isArray(book.records)||!Array.isArray(book.history))fail('Проверьте справочник и историю расчётов.');
+      if(book.memo!==undefined)text(book.memo,'Рабочая заметка',false,4000);
       const recordIds=new Set();
       for(const row of [...book.records,...book.history]){
         object(row,'Запись бюро');text(row.id,'Идентификатор записи',true,200);object(row.fields,'Параметры записи');
@@ -189,6 +190,7 @@
         if(!Object.values(row.fields).every(v=>['string','number','boolean'].includes(typeof v)))fail('Проверьте параметры записи.');
       }
       for(const r of book.records){
+        if(r.revision!==undefined && (!Number.isSafeInteger(r.revision)||r.revision<1))fail('Неверная версия профиля.');
         if(!['Плотность','Коэффициент'].includes(r.kind)||typeof r.fields.product!=='string'||typeof r.fields.method!=='string')fail('Некорректная запись справочника.');
         if(r.kind==='Плотность'?!(Number.isFinite(r.density)&&r.density>0):!(Number.isFinite(r.yieldPct)&&r.yieldPct>=0))fail('Неверное значение коэффициента.');
       }

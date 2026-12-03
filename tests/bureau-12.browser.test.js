@@ -22,9 +22,14 @@ async function run(){
         const book=fixture();book.recipes[1].menu={published:true,category:'Горячие блюда',description:'С грибной основой'};
         const version=await (await page.request.get(server.url+'pwa-version.json')).json();
         assert.equal(version.target,'bureau-12');
-        await page.evaluate(({book,version})=>{
+        await page.evaluate(async ({book,version})=>{
           localStorage.setItem(version.presentation_key,'seen');
-          if(!KitchenStorage.save(book).ok)throw Error('Не удалось записать тестовую базу');
+          const img=new Image();img.src='assets/gastronomic-background.webp';await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=192;canvas.height=128;
+          canvas.getContext('2d').drawImage(img,0,0,192,128);
+          book.recipes[1].photo={dataUrl:canvas.toDataURL('image/jpeg'),width:192,height:128,mime:'image/jpeg'};
+          const staged=await KitchenPhotos.prepareImport(book);
+          if(!KitchenStorage.save(staged.data).ok)throw Error('Не удалось записать тестовую базу');
         },{book,version});
         await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
         await page.goto(server.url);await page.locator('.bureau-shortcuts button').first().waitFor();
@@ -69,6 +74,31 @@ async function run(){
           for(const theme of ['graphite','sage','berry','emerald']){
             await page.evaluate(theme=>{if(!KitchenAppearance.select(theme).ok)throw Error(theme)},theme);
             await shot('dish-'+theme);
+          }
+          if(width===1366){
+            await page.locator('#edit-recipe').click();
+            await page.getByRole('button',{name:'Конвертер рецептуры'}).click();
+            await dlg.getByLabel('Инструмент',{exact:true}).selectOption('Цепочка обработки');
+            await dlg.getByRole('group',{name:'Дополнительная обработка ингредиента'}).locator('select').selectOption('r-rice');
+            await dlg.getByLabel('Технологический профиль').selectOption({index:1});
+            await dlg.getByLabel('Количество относится к').selectOption('finished');
+            await dlg.getByLabel('Масса для профиля, г').fill('900');
+            await dlg.getByRole('button',{name:'Внести профиль и массу в строку'}).click();
+            await page.locator('#save-item').click();
+            assert.equal(await page.locator('#qty-r-rice').inputValue(),'300');
+            const portable=await page.evaluate(async()=>KitchenStorage.stringify(await KitchenPhotos.exportData(KitchenStorage.load().data)));
+            const fresh=await browser.newContext();
+            try{
+              const copy=await fresh.newPage();await copy.goto(server.url+'?section=dish');
+              const restored=await copy.evaluate(async raw=>{
+                const staged=await KitchenPhotos.prepareImport(KitchenStorage.parseJSON(raw));
+                if(!KitchenStorage.save(staged.data).ok)throw Error('Ошибка восстановления');
+                return KitchenStorage.stringify(await KitchenPhotos.exportData(KitchenStorage.load().data));
+              },portable);
+              assert.equal(restored,portable);
+              const row=JSON.parse(restored).recipes.find(r=>r.id==='risotto').ingredients[0];
+              assert.equal(row.processing.revision,1);assert.equal(row.processing.stages[0],300);
+            }finally{await fresh.close()}
           }
           await ctx.setOffline(true);
           await page.reload();await page.locator('#sintez-home-button').waitFor();

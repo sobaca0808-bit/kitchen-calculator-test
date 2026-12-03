@@ -3,7 +3,12 @@ const C=require('../js/calculations'), S=require('../js/storage');
 const {registry,plan}=require('../js/bureau-integration'), {report}=require('../js/bureau-report');
 const fixture=require('./helpers/unified-fixture'),stock=require('./helpers/bureau-test-stock');
 test('Рост, потери, неизменная масса, обратный расчёт и добавки',()=>{
-  assert.equal(C.batchYield(1000,3,false,120).perKg,40);
+  const rice=C.batchYield(100,C.yieldFactor('measured',250,100),false,10);
+  assert.deepEqual(rice,{raw:100,finished:250,factor:2.5,changePercent:150,perGram:.04,perKg:40});
+  assert.equal(C.yieldFactor('percent','-25'),.75);
+  assert.equal(C.yieldFactor('percent','+150'),2.5);
+  assert.throws(()=>C.yieldFactor('percent','-100'));
+  assert.equal(C.batchYield(1000,C.yieldFactor('percent','0'),false,600).perKg,600);
   assert.equal(C.batchYield(1000,.75,false,600).perKg,800);
   assert.equal(C.batchYield(750,.75,true,600).raw,1000);
   assert.equal(C.batchYield(650,1).finished,650);
@@ -69,4 +74,11 @@ test('Замена одной карточки сохраняет проверк
   assert.throws(()=>S.prepareRecipeSave(source,recipe));
   const unsafe=Object.defineProperty({},'id',{get(){throw Error('getter executed')}});
   assert.throws(()=>S.prepareRecipeSave(source,unsafe),/скрытое|вычисляемое/);
+});
+test('Порт проверки лицензии выключен автономно, отвергает чужое предприятие',async()=>{
+  const {licenseStatus}=require('../js/bureau-integration'), ctx={tenantId:'lab',version:'1.2.0'};
+  assert.equal((await licenseStatus(null,ctx)).status,'unconfigured');
+  await assert.rejects(licenseStatus(async()=>({tenantId:'other'}),ctx));
+  const result=await licenseStatus(async r=>({...r,status:'trial',capabilities:['stock.read'],checkedAt:'2026-12-03T00:00:00Z'}),ctx);
+  assert.deepEqual(result.capabilities,['stock.read']);
 });

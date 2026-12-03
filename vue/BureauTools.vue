@@ -29,7 +29,7 @@ const f = reactive({
   from: 'г',
   to: api.productEditing() ? 'кг' : 'мл',
   density: api.productEditing() ? '' : String(book.value.records.find((r:any)=>r.id==='water-20')?.density||''),
-  factor:'1',
+  factor:'1', factorMode:'factor', change:'0',
   steps: '80;75',
   reverse: false,
   percent: '2',
@@ -64,6 +64,16 @@ const f = reactive({
 });
 const formatter = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 10 });
 const full = (v: number) => formatter.format(v);
+const displayAmount = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3});
+function profileCosts(row:any){
+  const product=api.products().find((p:any)=>p.id===row.fields.productId);
+  if(!product || row.kind!=='Коэффициент' || !api.business())return '';
+  const price=C.productBasePrice(product);
+  const kg=C.convertProductQuantity(product,1000,'g',price.unit);
+  if(kg===null || price.value===null || !(row.yieldPct>0))return '';
+  const batch=C.batchYield(1000,row.yieldPct/100,false,kg*price.value);
+  return ' · '+displayAmount.format(batch.perKg)+' ₽/кг готового продукта';
+}
 const list = (s: string) =>
   s.split(';').map((v) => {
     const n = C.parseNumber(v);
@@ -90,9 +100,11 @@ const result = computed(() => {
         unit = f.to;
         break;
       case 'Сырьё и готовый выход': {
-        const batch=C.batchYield(f.mass,f.factor,f.reverse, f.cost==='' ? null : number(f.cost));
+        const v=f.factorMode==='measured'?f.finish:f.factorMode==='percent'?f.change:f.factor;
+        const factor=C.yieldFactor(f.factorMode,v,f.mass,f.reverse);
+        const batch=C.batchYield(f.mass,factor,f.reverse, f.cost==='' ? null : number(f.cost));
         value=f.reverse?batch.raw:batch.finished;
-        details='Изменение '+full(batch.changePercent)+' %'+(batch.perKg===null?'':' · '+full(batch.perKg)+' ₽/кг готового продукта');
+        details='Коэффициент '+full(batch.factor)+' · изменение '+full(batch.changePercent)+' %'+(batch.perKg===null?'':' · '+full(batch.perGram)+' ₽/г · '+full(batch.perKg)+' ₽/кг готового продукта');
         break;
       }
       case 'Цепочка обработки':
@@ -148,7 +160,7 @@ const result = computed(() => {
           details += ' · продуктовая стоимость ' + full(C.scale(value, 1000, f.cost)) + ' ₽';
       }
     }
-    return { value, unit, text: full(value) + ' ' + unit, details };
+    return { value, unit, text: (Math.abs(value)>0 && Math.abs(value)<.001 ? full(value) : displayAmount.format(value)) + ' ' + unit, details };
   } catch (e: any) {
     return { text: '', details: e.message };
   }
@@ -259,7 +271,7 @@ function record() {
 function apply(row: any) {
   if (row.kind === 'Плотность') {
     tool.value = 'Единицы';
-    f.density = String(row.density);
+    f.density = String(row.density);densityId.value=row.id;
   } else {
     tool.value = 'Цепочка обработки';
     f.steps = String(row.yieldPct);
@@ -433,7 +445,10 @@ onMounted(() => {
         <small>С плотностью результат приблизительный. US — жидкие меры, UK — имперские.</small></template
       >
       <template v-if="tool==='Сырьё и готовый выход'">
-        <label>Коэффициент выхода (готовое / сырое)<input v-model="f.factor" inputmode="decimal"></label>
+        <label>Способ задания выхода<select v-model="f.factorMode"><option value="factor">Коэффициент</option><option value="percent">Процент изменения</option><option value="measured">Два измерения массы</option></select></label>
+        <label v-if="f.factorMode==='percent'">Изменение массы, % (+/−)<input v-model="f.change" inputmode="text"></label>
+        <label v-else-if="f.factorMode==='measured'">{{f.reverse?'Измеренная масса сырья, г':'Измеренная готовая масса, г'}}<input v-model="f.finish" inputmode="decimal"></label>
+        <label v-else>Коэффициент выхода (готовое / сырое)<input v-model="f.factor" inputmode="decimal"></label>
         <label>Стоимость всей партии сырья, ₽<input v-model="f.cost" inputmode="decimal"></label>
         <label><input type="checkbox" v-model="f.reverse">Рассчитать сырьё по готовой массе</label>
       </template>
@@ -604,7 +619,7 @@ onMounted(() => {
                 '% · прирост ' +
                 full(Math.max(0, r.yieldPct - 100)) +
                 '%'
-          }}
+          }}{{profileCosts(r)}}
         </p>
         <button @click="apply(r)">Применить</button
         ><button
