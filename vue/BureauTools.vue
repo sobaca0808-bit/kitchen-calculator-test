@@ -14,6 +14,7 @@ const modal = ref<HTMLDialogElement>(),
   dishes = ref<any[]>([]);
 const tools = [
   'Единицы',
+  'Сырьё и готовый выход',
   'Цепочка обработки',
   'Пекарские проценты',
   'Соль и сахар',
@@ -26,8 +27,9 @@ const tools = [
 const f = reactive({
   mass: '1000',
   from: 'г',
-  to: 'кг',
-  density: '',
+  to: api.productEditing() ? 'кг' : 'мл',
+  density: api.productEditing() ? '' : String(book.value.records.find((r:any)=>r.id==='water-20')?.density||''),
+  factor:'1',
   steps: '80;75',
   reverse: false,
   percent: '2',
@@ -87,6 +89,12 @@ const result = computed(() => {
         }
         unit = f.to;
         break;
+      case 'Сырьё и готовый выход': {
+        const batch=C.batchYield(f.mass,f.factor,f.reverse, f.cost==='' ? null : number(f.cost));
+        value=f.reverse?batch.raw:batch.finished;
+        details='Изменение '+full(batch.changePercent)+' %'+(batch.perKg===null?'':' · '+full(batch.perKg)+' ₽/кг готового продукта');
+        break;
+      }
       case 'Цепочка обработки':
         value = C.processing(f.mass, list(f.steps), f.reverse);
         details = 'Выход ' + full(C.processing(100, list(f.steps))) + '%';
@@ -288,13 +296,18 @@ async function menu() {
     error.value = e.message;
   }
 }
-function downloadMenu() {
+const guestPreview = ref(false);
+function guestDocument() {
   const doc = document.implementation.createHTMLDocument('Меню');
   doc.documentElement.lang = 'ru';
   const view = doc.createElement('meta');
   view.name = 'viewport';
   view.content = 'width=device-width, initial-scale=1';
   doc.head.append(view);
+  const style = doc.createElement('style');
+  style.textContent='*{box-sizing:border-box}body{max-width:56rem;margin:auto;padding:clamp(16px,5vw,56px);font:17px/1.5 Georgia,serif;background:#f8f5ed;color:#173c36}h1{font-size:2.6rem;border-bottom:3px double #749486}article{display:flow-root;padding:1.2rem 0;border-bottom:1px solid #ccc9b9}article img{float:right;max-width:42%;border-radius:8px;margin:0 0 8px 12px}h2{margin:.25rem 0}p{margin:.35rem 0}small{color:#36594e}';
+  doc.head.append(style);
+  const title=doc.createElement('h1');title.textContent='Меню';doc.body.append(title);
   for (const d of dishes.value) {
     const article = doc.createElement('article');
     for (const [tag, str] of [
@@ -312,12 +325,15 @@ function downloadMenu() {
       img.src = d.image;
       img.width = 220;
       img.alt = d.name;
-      article.append(img);
+      article.prepend(img);
     }
     doc.body.append(article);
   }
+  return '<!doctype html>' + doc.documentElement.outerHTML;
+}
+function downloadMenu() {
   const url = URL.createObjectURL(
-    new Blob(['<!doctype html>' + doc.documentElement.outerHTML], { type: 'text/html;charset=utf-8' }),
+    new Blob([guestDocument()], { type: 'text/html;charset=utf-8' }),
   );
   const a = document.createElement('a');
   a.href = url;
@@ -325,6 +341,24 @@ function downloadMenu() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+const densities=computed(()=>book.value.records.filter((r:any)=>r.kind==='Плотность'));
+const densityId=ref(f.density?'water-20':'');
+const memo=ref(book.value.memo||'');
+const toolNames:Record<string,string>={'Единицы':'Масса ↔ Объём','Цепочка обработки':'Последовательная обработка'};
+const glyphs=[
+  'M12 2C10 6 4 12 4 16a8 8 0 0 0 16 0c0-4-6-10-8-14ZM8 15q0 4 4 4',
+  'M4 5h16M8 3v17m-4-4 4 4 4-4m4-11v15m-4-12 4-4 4 4',
+  'M2 7h15m-4-4 4 4-4 4M22 17H7m4-4-4 4 4 4',
+  'M5 19 19 5m-9 2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  'm3 8 9-5 9 5-9 5-9-5Zm0 0v9l9 5 9-5V8m-9 5v9',
+  'M4 14h16c-1 5-4 7-8 7s-7-2-8-7Zm3-3 10-9m-3 1 4 4',
+  'M9 2h6m-5 0v6l-6 11a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L14 8V2M7 15h10',
+  'M3 8h18v11H3zM6 4h12M6 12h1m3 0h1m3 0h1',
+  'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Zm3-6v10m5-12h4m-4 4h3',
+  'm2 8 10-5 10 5-10 5L2 8Zm0 5 10 5 10-5M2 17l10 5 10-5'
+];
+function changeDensity(){const item=densities.value.find((r:any)=>r.id===densityId.value);f.density=item?String(item.density):''}
+function resume(row:any){Object.assign(f,row.fields);densityId.value='';tool.value=row.tool;tab.value='Конвертер'}
 onMounted(() => {
   modal.value?.showModal();
   if (tab.value === 'Меню') menu();
@@ -333,7 +367,7 @@ onMounted(() => {
 <template>
   <dialog ref="modal" class="bureau-desk" aria-labelledby="desk-heading" @close="$emit('close')">
     <header>
-      <h2 id="desk-heading">{{ tab }}</h2>
+      <div class="desk-brand"><img :src="'icons/bureau.webp'" width="56" height="56" alt=""><div><small>СИНТЕЗ МЕРЫ</small><h2 id="desk-heading">{{ tab==='Конвертер'?'Кухонный конвертер':tab }}</h2></div></div>
       <button @click="modal?.close()">Закрыть</button>
     </header>
     <nav>
@@ -355,16 +389,21 @@ onMounted(() => {
         {{ name }}
       </button>
     </nav>
-    <section v-if="tab === 'Конвертер'">
-      <label>Найти инструмент<input v-model="search" type="search" /></label
-      ><label
-        >Инструмент<select aria-label="Инструмент" v-model="tool">
-          <option v-for="t in tools.filter((t) => t.toLowerCase().includes(search.toLowerCase()))">
-            {{ t }}
-          </option>
-        </select></label
-      >
-      <label
+    <div :class="{'desk-layout':tab==='Конвертер'}">
+    <aside v-if="tab==='Конвертер'" class="tool-rail" aria-label="Инструменты конвертера">
+      <button v-for="(t,i) in tools" :key="t" @click="tool=t" :aria-pressed="tool===t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="glyphs[i]"/></svg>{{toolNames[t]||t}}</button>
+    </aside>
+    <section v-if="tab === 'Конвертер'" class="tool-sheet">
+      <h3 class="tool-heading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path :d="glyphs[tools.indexOf(tool)]"/></svg>{{toolNames[tool]||tool}}</h3>
+      <p v-if="tool==='Единицы'">Перевод массы и объёма с учётом плотности продукта</p>
+      <div v-if="tool==='Единицы'" class="tool-direction">
+        <button :aria-pressed="f.from==='г' && f.to==='мл'" @click="f.from='г';f.to='мл'">Граммы → миллилитры</button>
+        <button :aria-pressed="f.from==='мл' && f.to==='г'" @click="f.from='мл';f.to='г'">Миллилитры → граммы</button>
+      </div>
+      <label v-if="tool==='Единицы'">Продукт и условия<select v-model="densityId" @change="changeDensity"><option value="">Своя плотность</option><option v-for="r in densities" :key="r.id" :value="r.id">{{r.fields.product}} · {{r.fields.temp||'—'}} °C</option></select></label>
+
+      <label v-if="tool==='Единицы'">Плотность, г/мл<input v-model="f.density" @input="densityId=''" inputmode="decimal"></label>
+      <label class="mass-input"
         >{{
           tool === 'Температура'
             ? 'Температура'
@@ -376,26 +415,28 @@ onMounted(() => {
                   ? f.reverse
                     ? 'Масса теста, г'
                     : 'Масса всей муки, г'
-                  : tool === 'Цепочка обработки' && f.reverse
+                  : ['Цепочка обработки','Сырьё и готовый выход'].includes(tool) && f.reverse
                     ? 'Готовый выход, г'
                     : 'Исходная масса, г'
         }}<input v-model="f.mass" inputmode="decimal"
       /></label>
+      <div v-if="tool==='Единицы'" class="unit-result"><small>Результат</small><output>{{result.text||result.details}}</output></div>
       <template v-if="tool === 'Единицы'"
         ><label v-for="key in ['from', 'to'] as const"
           >{{ key === 'from' ? 'Из' : 'В'
           }}<select v-model="f[key]">
             <option v-for="(_, u) in C.measures">{{ u }}</option>
           </select></label
-        ><label
-          >Плотность, г/мл (для перехода между массой и объёмом)<input
-            v-model="f.density"
-            inputmode="decimal" /></label
         ><label><input type="checkbox" v-model="f.mixed">Добавить вторую величину</label>
         <template v-if="f.mixed"><label>Дополнительное количество<input v-model="f.extraMass" inputmode="decimal"></label><label>Единица второй величины<select v-model="f.extraUnit"><option v-for="(_,u) in C.measures">{{u}}</option></select></label></template>
         <button v-if="api.productEditing() && result.text" @click="applyPackageQuantity">Внести в количество упаковки</button>
         <small>С плотностью результат приблизительный. US — жидкие меры, UK — имперские.</small></template
       >
+      <template v-if="tool==='Сырьё и готовый выход'">
+        <label>Коэффициент выхода (готовое / сырое)<input v-model="f.factor" inputmode="decimal"></label>
+        <label>Стоимость всей партии сырья, ₽<input v-model="f.cost" inputmode="decimal"></label>
+        <label><input type="checkbox" v-model="f.reverse">Рассчитать сырьё по готовой массе</label>
+      </template>
       <label v-if="['Цепочка обработки', 'Производственная партия'].includes(tool)"
         >Выход каждого этапа, % через «;» (рост допускается)<input v-model="f.steps"
       /></label>
@@ -463,13 +504,13 @@ onMounted(() => {
           <button :disabled="!profileId || !profileGrams" @click="attachProfile">Внести профиль и массу в строку</button>
         </template><p v-else>Добавьте измерение для этого продукта в справочник коэффициентов.</p>
       </fieldset>
-      <output>{{ result.text }} {{ result.details }}</output
+      <output v-if="tool!=='Единицы'">{{ result.text }} {{ result.details }}</output
       ><label>Заметка к результату<input v-model="f.label" /></label
       ><button :disabled="!result.text" @click="keep">Записать расчёт</button
       ><button
         v-if="
           api.editing() &&
-          !(tool === 'Цепочка обработки' && f.reverse) &&
+          !(['Цепочка обработки','Сырьё и готовый выход'].includes(tool) && f.reverse) &&
           result.unit === 'г' &&
           result.value > 0
         "
@@ -477,7 +518,23 @@ onMounted(() => {
       >
         Внести в выход рецепта
       </button>
+      <img class="desk-worktop" :src="'assets/bureau-measuring-jug.webp'" alt="">
     </section>
+    <aside v-if="tab==='Конвертер'" class="desk-side">
+      <section class="choose-tool">      <div class="tool-picker">
+      <label>Найти инструмент<input v-model="search" type="search" /></label
+      ><label
+        >Инструмент<select aria-label="Инструмент" v-model="tool">
+          <option v-for="t in tools.filter((t) => t.toLowerCase().includes(search.toLowerCase()))">
+            {{ t }}
+          </option>
+        </select></label></div></section>
+      <section><h3>Быстрая записная книжка</h3><textarea aria-label="Рабочая заметка" v-model="memo" rows="4" maxlength="4000"></textarea><button :disabled="memo===(book.memo||'')" @click="commit({...book,memo})">Сохранить заметку</button></section>
+      <section><h3>Сохранённые расчёты <small>({{book.history.length}})</small></h3>
+      <p v-if="!book.history.length">Здесь появятся записанные результаты.</p>
+      <button v-for="r in book.history.slice(0,4)" :key="r.id" @click="resume(r)">{{r.star?'★ ':''}}{{toolNames[r.tool]||r.tool}} · {{r.text}}</button>
+      <button v-if="book.history.length" @click="tab='Записная книжка'">Открыть все расчёты</button></section>
+    </aside></div>
     <section v-if="tab === 'Масштаб рецептуры'">
       <label
         >Основа масштаба<select v-model="basis">
@@ -594,6 +651,8 @@ onMounted(() => {
         <p>{{ d.description }}</p>
         <b>{{ d.weight }} · {{ d.price }}</b>
       </article>
+      <button :disabled="!dishes.length" @click="guestPreview=!guestPreview">{{guestPreview?'Закрыть предпросмотр':'Предпросмотр для гостя'}}</button>
+      <iframe v-if="guestPreview && dishes.length" title="Гостевое меню" sandbox="" :srcdoc="guestDocument()"></iframe>
       <button :disabled="!dishes.length" @click="downloadMenu">Скачать гостевое меню</button>
     </section>
     <p role="alert">{{ error }}</p>

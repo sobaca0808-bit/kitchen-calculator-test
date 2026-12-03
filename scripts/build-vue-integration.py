@@ -20,16 +20,17 @@ def build():
         version = json.loads((destination / 'pwa-version.json').read_text())
         expected = set(version['files']) | {'pwa-version.json', ZIP_NAME}
         actual = {p.relative_to(destination).as_posix() for p in destination.rglob('*') if p.is_file()}
-        if version['target'] != 'vue-integration' or actual != expected:
+        if version['target'] not in {'vue-integration','bureau-12'} or actual != expected:
             raise ValueError('dist contains other files; choose an empty checkout or move dist first.')
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     with TemporaryDirectory(dir=root) as temporary:
         new = Path(temporary) / 'site'
         previous = Path(temporary) / 'previous'
-        version = package.package(new, source, 'vue-integration')
+        version = package.package(new, source, 'bureau-12')
         with ZipFile(new / ZIP_NAME, 'x', ZIP_DEFLATED) as archive:
             for name in sorted(set(version['files']) | {'pwa-version.json'}):
                 archive.write(new / name, name)
+            archive.write(root/'docs/bureau-1.2/launch.txt','START.txt')
         if destination.exists():
             destination.rename(previous)
         try:

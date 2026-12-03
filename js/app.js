@@ -44,7 +44,13 @@
   const editingRecipe = () => draft && !isCatalog() && !(section === 'dish' && viewing);
 
   // Converter and guest publications use the same validated snapshot as the recipe editor.
+  const integrations=globalThis.KitchenIntegration?.registry('local');
   globalThis.KitchenBureauDesk = {
+    integrations,
+    exportTxt(){
+      const url=URL.createObjectURL(new Blob([KitchenBureauReport.report(state)],{type:'text/plain;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='Кухонное бюро.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    },
     products:()=>state.products.map(({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})=>
       ({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})),
     profileInUse:id=>[...state.recipes,...(editingRecipe()?[draft]:[])].some(r=>r.ingredients.some(i=>i.processing?.profileId===id)),
@@ -128,9 +134,9 @@
         const id=Photos.ids(r).find(Boolean);
         let image='';
         if(id){const record=await Photos.get(id);if(signal?.aborted)return [];image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фотографию.'));reader.readAsDataURL(record.blob);});}
-        items.push({name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
+        items.push({order:Number(r.menu.order)||0,name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
       }
-      return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.name.localeCompare(b.name,'ru'));
+      return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.order-b.order||a.name.localeCompare(b.name,'ru')).map(({order,...publicItem})=>publicItem);
     }
   };
 
@@ -753,9 +759,9 @@
       if(section==='dish'&&isBusinessMode()){
         const group=document.createElement('fieldset');
         group.innerHTML='<legend>Электронное меню</legend>';
-        for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['published','Опубликовать в меню']]){
+        for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['order','Порядок в категории'],['published','Опубликовать в меню']]){
           const label=document.createElement('label'),input=document.createElement('input');label.textContent=title;
-          input.type=key==='published'?'checkbox':'text';input.id='guest-menu-'+key;input.maxLength=1000;
+          input.type=key==='published'?'checkbox':key==='order'?'number':'text';input.id='guest-menu-'+key;input.maxLength=1000;
           if(key==='published')input.checked=draft.menu?.published===true;else input.value=draft.menu?.[key]||'';
           input.oninput=()=>{draft.menu={...draft.menu,[key]:key==='published'?input.checked:input.value};markDirty();};
           label.append(input);group.append(label);

@@ -33,7 +33,7 @@ async function run() {
         await home();
         assert.equal(await root.getAttribute('data-sintez-screen'), 'home');
         assert.equal(await p.locator('#unified-build').isVisible(), true);
-        assert.match(await p.locator('#unified-build').innerText(),/v1\.1\.0 · [a-f0-9]{7} · \d{4}-\d\d-\d\d .+ UTC/);
+        assert.match(await p.locator('#unified-build').innerText(),/v1\.2\.0 · [a-f0-9]{7} · \d{4}-\d\d-\d\d .+ UTC/);
       }
       for (const name of ['Электронное меню','Профессиональный конвертер','Профессиональный конвертер']) {
         const trigger = p.locator('.bureau-shortcuts').getByRole('button',{name});

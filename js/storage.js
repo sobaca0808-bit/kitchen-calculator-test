@@ -39,6 +39,7 @@
   function copyJSON(value, allowUndefined = false) {
     let nodes = 0, budget = 0;
     const ancestors = new Set();
+    const keySizes = new Map();
     function addBytes(source) {
       budget += utf8Bytes(source);
       if (budget > MAX_IMPORT_BYTES) fail('Данные больше 50 МБ. Дополнительные поля не удалены: операция отменена.');
@@ -72,7 +73,10 @@
           if (typeof key !== 'string' || unsafeKey(key)) fail('JSON-данные содержат недопустимое служебное поле.');
           const descriptor = Object.getOwnPropertyDescriptor(item,key);
           if (!descriptor?.enumerable || !Object.hasOwn(descriptor,'value')) fail('JSON-данные содержат вычисляемое или скрытое поле.');
-          addBytes((count++ ? ',' : '') + JSON.stringify(key) + ':');
+          let size=keySizes.get(key);
+          if(size===undefined){size=utf8Bytes(JSON.stringify(key))+1;if(keySizes.size<512)keySizes.set(key,size);}
+          budget+=size+(count++ ? 1 : 0);
+          if(budget>MAX_IMPORT_BYTES)fail('Данные больше 50 МБ.');
           result[key] = visit(descriptor.value,depth+1);
         }
       }

@@ -1,7 +1,7 @@
 name: Professional Kitchen Bureau
 on:
   push:
-    branches: [feature/bureau-professional]
+    branches: [feature/bureau-1.2.0]
 permissions:
   contents: read
 jobs:
@@ -31,6 +31,7 @@ jobs:
           KITCHEN_TEST_URL: http://127.0.0.1:57890/test
         run: |
           node tests/bureau-navigation.browser.test.js
+          node tests/bureau-12.browser.test.js dist bureau-proof
           node tests/import-transaction.browser.test.js
           node tests/workspace-review.browser.test.js
       - uses: actions/upload-artifact@v4

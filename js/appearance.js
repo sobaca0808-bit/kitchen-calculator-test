@@ -7,8 +7,10 @@
   const KEY = 'kitchen-calculator-appearance-test-v1';
   // Only the opt-in glass entry gets a new unsaved default. Existing choices
   // and other entries keep their exact storage key and behavior.
-  const DEFAULT = root.document?.documentElement?.dataset?.defaultKitchenTheme === 'graphite' ? 'graphite' : 'berry';
+  const emerald = root.document?.documentElement?.dataset?.defaultKitchenTheme === 'emerald';
+  const DEFAULT = emerald ? 'emerald' : root.document?.documentElement?.dataset?.defaultKitchenTheme === 'graphite' ? 'graphite' : 'berry';
   const THEMES = Object.freeze({
+    ...(emerald ? {emerald:Object.freeze({name:'Изумруд',color:'#053d36'})} : {}),
     berry: Object.freeze({name:'Ягодная кухня',color:'#fff9f4'}),
     graphite: Object.freeze({name:'Графит',color:'#17212b'}),
     sage: Object.freeze({name:'Шалфей',color:'#f5f8f0'})
