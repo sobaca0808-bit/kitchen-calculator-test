@@ -22,10 +22,19 @@ def put_json(path, value):
 
 def template(dest, stamp):
     dist = repo / 'dist'
+    manifest = json.loads((dist/'pwa-version.json').read_text(encoding='utf-8'))
+    if manifest.get('source_commit') != stamp['commit'] or manifest.get('target') != 'bureau-12':
+        raise ValueError('Пересоберите Кухонное бюро из текущего Git-коммита.')
     dest.mkdir()
-    for name in ['assets', 'icons', 'js']:
-        shutil.copytree(dist / name, dest / name)
-    shutil.copy(dist / 'styles.css', dest)
+    for name, checksum in manifest['files'].items():
+        src = (dist / name).resolve()
+        if not src.is_relative_to(dist.resolve()) or hashlib.sha256(src.read_bytes()).hexdigest() != checksum:
+            raise ValueError('Файл Бюро не соответствует манифесту: ' + name)
+        rel = src.relative_to(dist.resolve())
+        if rel.parts[0] in ('assets', 'icons', 'js') or rel.as_posix() == 'styles.css':
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, target)
     html = (dist / 'index.html').read_text(encoding='utf-8')
     html = re.sub(r'<script[^>]+src="js/(?:sintez-)?pwa\.js[^"]*"[^>]*></script>', '', html)
     put_json(dest / 'workspace.json', html)
