@@ -53,7 +53,7 @@ action('#updates',async()=>{const cat=await client.catalog();if(!cat.release)ret
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='SM-update.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);message('Архив проверен. После установки перезапустите приложение.');
 });
 try{
-  client=await openClient(trust);await verify(true);
+  client=await openClient(trust);await verify(true);document.querySelector('#activate').disabled=false;
   if(claims&&(!new URL(location.href).searchParams.has('license')||work))await openWork();
   setInterval(()=>verify(),30000);addEventListener('online',()=>verify(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)verify()});
 }catch(e){lock(e.message)}

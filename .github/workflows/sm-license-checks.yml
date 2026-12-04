@@ -2,6 +2,8 @@ name: SM licensing private-build checks
 on:
   push:
     branches: [feature/sm-licensing-center]
+env:
+  PYTHONUTF8: "1"
 permissions:
   contents: read
 jobs:

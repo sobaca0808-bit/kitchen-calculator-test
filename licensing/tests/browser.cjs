@@ -22,7 +22,8 @@ async function main(){
     await page.locator('[data-section=dashboard]').click();await page.setViewportSize({width:360,height:780});await page.screenshot({path:path.join(out,'center-mobile.png')});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(urls[2]);await page.locator('#code').waitFor();assert.equal(page.frames().length,1);
-    await page.locator('#code').fill(owner.code);await page.locator('#activate').click();await page.locator('#open').waitFor();
+    await page.locator('#code').fill(owner.code);await page.locator('#activate').click();
+    try{await page.locator('#open').waitFor()}catch(e){throw new Error('Activation: '+await page.locator('#hint').textContent(),{cause:e})}
     await page.screenshot({path:path.join(out,'license-mobile.png')});
     await page.locator('#open').click();async function workspace(){const handle=await page.waitForSelector('iframe',{timeout:15000});const frame=await handle.contentFrame();await frame.waitForFunction(()=>!!window.KitchenStorage,{},{timeout:20000});return frame}
     let frame=await workspace();await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
