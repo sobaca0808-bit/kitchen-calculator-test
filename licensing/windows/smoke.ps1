@@ -2,6 +2,7 @@ param([Parameter(Mandatory=$true)][string]$Archive)
 $ErrorActionPreference="Stop"
 $base=Join-Path $env:RUNNER_TEMP ("sm-private-"+[guid]::NewGuid())
 $env:SM_DATA=Join-Path $base "data";$env:SM_ENV="test";$root=Join-Path $base "program"
+$previous=(Get-Location).Path
 try {
   Expand-Archive -LiteralPath $Archive -DestinationPath $root
   # The initial enrollment output is secret even in CI.
@@ -15,5 +16,6 @@ try {
   & "$root\windows\control.ps1" stop
 } finally {
   if(Test-Path "$env:SM_DATA\service.pid"){& "$root\windows\control.ps1" stop}
+  Set-Location -LiteralPath $previous
   if(Test-Path $base){Remove-Item $base -Recurse -Force}
 }

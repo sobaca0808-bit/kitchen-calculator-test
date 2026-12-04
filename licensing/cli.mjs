@@ -6,7 +6,7 @@ import {addAdmin} from './admin.mjs';
 import {config,address} from './server.mjs';
 import {backup,restore} from './backup.mjs';
 import {provision} from './provision.mjs';
-process.umask(0o077);
+if(process.platform!=='win32')process.umask(0o077);
 const env=process.env.SM_ENV||'test',dir=resolve(process.env.SM_DATA||'data-'+env);
 export function initialize(dir,environment,ports,origins){
   const [adminPort,apiPort,appPort]=ports;
