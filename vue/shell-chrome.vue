@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { shell, home, show, selectMode, settings, leaveSettings, diagnostics, showAlert } from './shell-state';
+function connections(){return (globalThis as any).KitchenBureauDesk?.integrations?.list()||[]}
+function exportTxt(){(globalThis as any).KitchenBureauDesk.exportTxt()}
 function desk(entry:string){(globalThis as any).KitchenOpenDesk(entry)}
 const modes = [{id:'home',name:'Для дома'},{id:'chef',name:'Для повара'},{id:'business',name:'Для бизнеса'}] as const;
+const homeIcons = {recipes:'M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1V4Zm10 1v15',prep:'m2 8 10-5 10 5-10 5L2 8Zm0 5 10 5 10-5M2 17l10 5 10-5',products:'M3 9h18l-2 12H5L3 9Zm3 0 4-7m8 7-4-7M9 12v5m6-5v5'};
 const libraryLinks = [
   {id:'recipes', name:'Мои рецепты', action:'Открыть библиотеку', mode:'chef'},
   {id:'prep', name:'Полуфабрикаты', action:'Рецептуры и выход', mode:'chef'},
@@ -19,11 +22,10 @@ const libraryLinks = [
   <section id="sintez-alert" class="sintez-alert" role="alert" :hidden="!shell.alert"><p id="sintez-alert-text">{{ shell.alert }}</p><button id="sintez-alert-action" type="button" @click.stop="showAlert">Подробнее</button></section>
   <p id="sintez-status" class="sintez-status" role="status" aria-live="polite">{{ shell.notice }}</p>
   <main id="sintez-home" :hidden="shell.screen === 'settings'">
-    <div class="sintez-intro"><h1 tabindex="-1">Рабочий стол</h1></div>
+    <div class="sintez-intro"><img class="bureau-hero-photo" :src="'assets/unified-kitchen.webp'" alt=""><h1 tabindex="-1">Рабочий стол</h1><div class="bureau-shortcuts"><button @click="desk('Конвертер')">Профессиональный конвертер</button><button @click="desk('Меню')">Электронное меню</button></div></div>
     <div class="sintez-ruler" aria-hidden="true"/>
 
-    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="selectMode(link.mode); show(link.id)"><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
-    <div class="bureau-shortcuts"><button @click="desk('Конвертер')">Профессиональный конвертер</button><button @click="desk('Меню')">Электронное меню</button></div>
+    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="selectMode(link.mode); show(link.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path :d="homeIcons[link.id]"/></svg><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
     <button class="sintez-resume" id="sintez-resume" data-sintez-resume type="button" hidden>Продолжить открытую работу <span aria-hidden="true">→</span></button>
   </main>
   <section id="sintez-settings" aria-labelledby="sintez-settings-title" :hidden="shell.screen !== 'settings'">
@@ -31,8 +33,9 @@ const libraryLinks = [
     <div class="sintez-settings-grid">
       <p class="classic-theme-label">Тема рабочего пространства</p>
       <fieldset class="sintez-setting"><legend>Оформление приложения</legend></fieldset>
-      <section id="settings-backup" class="sintez-setting sintez-setting-wide"><h2>Резервные копии</h2><p>Сохраните библиотеку вместе с фотографиями в JSON. Перед импортом откроется проверка изменений.</p><div class="sintez-setting-actions"/></section>
+      <section id="settings-backup" class="sintez-setting sintez-setting-wide"><h2>Резервные копии</h2><p>Сохраните библиотеку вместе с фотографиями в JSON. Перед импортом откроется проверка изменений.</p><div class="sintez-setting-actions"/><button @click="exportTxt">Скачать читаемый отчёт TXT</button></section>
       <section class="sintez-setting"><h2>Знакомство с приложением</h2><p>Утверждённая презентация «СИНТЕЗ МЕРЫ».</p><button id="sintez-presentation-replay" type="button">Посмотреть презентацию снова</button><p id="sintez-presentation-status" role="status"/></section>
+      <section class="sintez-setting"><h2>Подключения</h2><p v-if="!connections().length">Автономная работа. Внешние модули не подключены.</p><p v-for="m in connections()" :key="m.id">{{m.id}} · {{m.version}} · {{m.online?'на связи':'отключён'}}</p></section>
       <section class="sintez-setting" id="sintez-pwa-settings"><h2>Приложение и обновления</h2><p>Установка, работа без интернета и безопасное обновление.</p></section>
       <section class="sintez-setting sintez-setting-wide"><div><h2>Сохранение данных</h2><p>Проверка хранилища и доступ к существующим средствам восстановления.</p></div><button data-sintez-diagnostics type="button" @click.stop="diagnostics">Проверить хранилище</button></section>
     </div>

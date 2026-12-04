@@ -32,3 +32,5 @@ Object.assign(globalThis,{KitchenOpenDesk(entry:string){
 }})
 
 import './bureau-workspace.css'
+
+import './bureau-emerald.css'

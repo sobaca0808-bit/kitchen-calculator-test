@@ -44,7 +44,30 @@
   const editingRecipe = () => draft && !isCatalog() && !(section === 'dish' && viewing);
 
   // Converter and guest publications use the same validated snapshot as the recipe editor.
+  const integrations=globalThis.KitchenIntegration?.registry('local');
   globalThis.KitchenBureauDesk = {
+    integrations,
+    exportTxt(){
+      const url=URL.createObjectURL(new Blob([KitchenBureauReport.report(state)],{type:'text/plain;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='Кухонное бюро.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    },
+    products:()=>state.products.map(({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})=>
+      ({id,name,price,packQuantity,unit,gramsPerMl,massPerPiece,packPieces})),
+    profileInUse:id=>[...state.recipes,...(editingRecipe()?[draft]:[])].some(r=>r.ingredients.some(i=>i.processing?.profileId===id)),
+    attachProfile(rowId, profileId, grams, finished) {
+      if(!editingRecipe() || errors.size || photoEditor?.busy)throw Error('Проверьте поля редактора.');
+      const row=draft.ingredients.find(r=>r.id===rowId);
+      const profile=state.bureauBook?.records.find(r=>r.id===profileId);
+      if(!row || !profile || profile.kind!=='Коэффициент' || profile.fields.productId!==row.refId)
+        throw Error('Выберите профиль исходного продукта этой строки.');
+      const factor=C.scale(profile.yieldPct,100,1);
+      const result=C.batchYield(grams,factor,finished);
+      row.unit='g';row.quantity=result.raw;row.lossPercent=null;row.outputGrams=null;
+      row.processing={profileId,productId:row.refId,revision:profile.revision||1,
+        name:[profile.fields.title||profile.fields.product,profile.fields.method,profile.fields.doneness].filter(Boolean).join(' · '),
+        stages:[profile.yieldPct]};
+      markDirty();renderEditor();
+    },
     productEditing:()=>section==='products' && !!draft && isBusinessMode(),
     applyProduct(value,unit,density){
       const target=C.units[draft?.unit],measure=C.measures[unit];
@@ -67,7 +90,7 @@
     },
     id:()=>uid("bureau"),
     business:isBusinessMode,
-    rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
+    rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,refId:row.refId,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
     setIngredient(id,value,unit){
       if(!editingRecipe()||errors.size||photoEditor?.busy)throw Error('Проверьте поля редактора.');
       const row=draft.ingredients.find(r=>r.id===id);
@@ -85,7 +108,7 @@
       if(!editingRecipe())throw Error('Откройте редактирование рецепта.');
       const row=draft.ingredients.find(r=>r.id===id);if(!row)throw Error('Выберите ингредиент.');
       C.processing(1,stages);if(stages.length)row.processing={stages:[...stages],name:String(name)};else delete row.processing;
-      markDirty();updateRecipeSummary();
+      markDirty();renderRows();updateRecipeSummary();
     },
     scale(basis,target,apply){
       if(!editingRecipe()||errors.size||photoEditor?.busy||backupBusy)throw Error('Проверьте поля редактора.');
@@ -111,9 +134,9 @@
         const id=Photos.ids(r).find(Boolean);
         let image='';
         if(id){const record=await Photos.get(id);if(signal?.aborted)return [];image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Не удалось прочитать фотографию.'));reader.readAsDataURL(record.blob);});}
-        items.push({name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
+        items.push({order:Number(r.menu.order)||0,name:r.name,description:r.menu.description||'',category:[r.menu.category,r.menu.subcategory].filter(Boolean).join(' / '),weight:weight==null?'Вес не указан':num(weight/(r.portions||1))+' г',price:r.sellingPrice==null?'Цена не указана':money(r.sellingPrice),image});
       }
-      return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.name.localeCompare(b.name,'ru'));
+      return items.sort((a,b)=>a.category.localeCompare(b.category,'ru')||a.order-b.order||a.name.localeCompare(b.name,'ru')).map(({order,...publicItem})=>publicItem);
     }
   };
 
@@ -123,11 +146,12 @@
   function clearMissingStorageHelp(){
     const help=$('#storage-help');if(help&&location.hash!=='#storage-diagnostics')help.hidden=true;
   }
-  function persist(candidate, success, restore = false, syncPackaging=true) {
+  function persist(candidate, success, restore = false, syncPackaging=true, editedRecipe=null) {
     if (recoveryRequired && !restore) {message('Сохранение заблокировано: исходное хранилище не удалось прочитать. Восстановите резервную копию через импорт JSON. Исходные данные не изменены.',true);return false;}
     let prepared;
     try {
-      prepared = S.prepareSave(candidate);
+      prepared = editedRecipe && persistedSource!==null && state.recipes.length>=500
+        ? S.prepareRecipeSave(persistedSource,editedRecipe) : S.prepareSave(candidate);
       if(section!=='expenses' && syncPackaging) {
         const linked=P.resolveLinks(prepared.data);
         if(linked!==prepared.data) prepared=S.prepareSave(linked);
@@ -736,9 +760,9 @@
       if(section==='dish'&&isBusinessMode()){
         const group=document.createElement('fieldset');
         group.innerHTML='<legend>Электронное меню</legend>';
-        for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['published','Опубликовать в меню']]){
+        for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['order','Порядок в категории'],['published','Опубликовать в меню']]){
           const label=document.createElement('label'),input=document.createElement('input');label.textContent=title;
-          input.type=key==='published'?'checkbox':'text';input.id='guest-menu-'+key;input.maxLength=1000;
+          input.type=key==='published'?'checkbox':key==='order'?'number':'text';input.id='guest-menu-'+key;input.maxLength=1000;
           if(key==='published')input.checked=draft.menu?.published===true;else input.value=draft.menu?.[key]||'';
           input.oninput=()=>{draft.menu={...draft.menu,[key]:key==='published'?input.checked:input.value};markDirty();};
           label.append(input);group.append(label);
@@ -819,6 +843,16 @@
     const el = $(`[data-row="${row.id}"]`);
     const quantity = $('#qty-'+row.id), unit = $('#unit-'+row.id), loss = $('#loss-'+row.id), output = $('#output-'+row.id);
     quantity.setAttribute('aria-label','Количество ингредиента');unit.setAttribute('aria-label','Единица ингредиента');
+    if(row.processing?.profileId){
+      const profile=state.bureauBook?.records.find(p=>p.id===row.processing.profileId);
+      const line=document.createElement('span');
+      line.className='ingredient-tag';
+      line.textContent=row.processing.name+' · v'+row.processing.revision+' · выход '+num(row.processing.stages[0])+' %'
+        +(profile && profile.revision!==row.processing.revision ? ' · есть новая версия профиля' : '');
+      el.querySelector('.autocomplete')?.append(line);
+      if(loss)loss.disabled=true;
+      if(output)output.disabled=true;
+    }
     function derived(field, value) {field.value = num(value,8);errors.delete(field.id);invalidValues.delete(field.id);field.removeAttribute('aria-invalid');field.setCustomValidity('');}
     function syncProcessing(source) {
       const raw = rawMass(row);
@@ -888,14 +922,14 @@
     }
     function choose(index) {
       const ref = options[index]; if(!ref) return;
-      row.refId = ref.id; row.lossPercent = null;row.outputGrams = null;
+      row.refId = ref.id; delete row.processing; row.lossPercent = null;row.outputGrams = null;
       if(ref.type === 'prep') { if(!['g','kg'].includes(row.unit)) row.unit = 'g'; }
       else if(C.convertProductQuantity(ref,1,row.unit,C.units[ref.unit].base) == null) row.unit = ref.unit;
       for(const key of errors.keys()) if(key.endsWith(row.id)) {errors.delete(key);invalidValues.delete(key);}
       markDirty();renderRows();updateRecipeSummary();$('#qty-'+row.id).focus();
     }
     input.addEventListener('focus',draw);
-    input.addEventListener('input',() => { row.refId = null; row.lossPercent = null;row.outputGrams = null;markDirty();draw();updateRecipeSummary(); });
+    input.addEventListener('input',() => { row.refId = null; delete row.processing; row.lossPercent = null;row.outputGrams = null;markDirty();draw();updateRecipeSummary(); });
     input.addEventListener('blur',() => setTimeout(close,140));
     input.addEventListener('keydown',e => {
       if(e.key === 'Escape') {close();e.stopPropagation();}
@@ -959,7 +993,7 @@
     if (errors.size) {message('Исправьте ошибки в числовых полях перед сохранением.',true);editor.querySelector('[aria-invalid="true"]')?.focus();return false;}
     draft.name = draft.name.trim();
     const candidate = currentState();
-    if(!persist(candidate,isHomeMode()?'Сохранено ✓.':'Сохранено ✓. Связанные калькуляции пересчитаны.')) {
+    if(!persist(candidate,isHomeMode()?'Сохранено ✓.':'Сохранено ✓. Связанные калькуляции пересчитаны.',false,true,editingRecipe()?draft:null)) {
       $('#save-state').textContent='В памяти · скачайте JSON';$('#save-item').textContent='Повторить сохранение';$('#save-item').classList.remove('saved');
       if(editingRecipe()){dirty=true;flushDraft();}return false;
     }
@@ -986,6 +1020,7 @@
     }
     const uses = state.recipes.filter(r => (section === 'packaging' ? (r.packaging || []) : r.ingredients).some(row => row.refId === draft.id));
     if(uses.length) {message('Удаление невозможно: используется в рецептах «'+uses.map(r => r.name).join('», «')+'». Сначала замените '+(section === 'packaging' ? 'позицию упаковки' : 'ингредиент')+' в этих рецептах.',true);return;}
+    if(section==='products' && state.bureauBook?.records.some(r=>r.fields.productId===draft.id)){message('Продукт связан с технологическим профилем. Сначала измените или удалите профиль в справочнике.',true);return;}
     if(!confirm('Удалить «'+draft.name+'»?')) return;
     const candidate = clone(state), key = isCatalog() ? section : 'recipes';
     candidate[key] = candidate[key].filter(item => item.id !== draft.id);

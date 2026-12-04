@@ -32,6 +32,7 @@ FINANCE_NAMES = dict(zip(FILES,['kitchen-calculator-finance-preview-v1','kitchen
 VUE_ID = '/kitchen-calculator-test/sintez-vue/'
 VUE_BUILDS = {
     'vue': ('vue-experiment', VUE_ID, 'Эксперимент Vue'),
+    'bureau-12': ('bureau-12', '/kitchen-calculator-test/bureau-1-2/', 'Кухонное бюро 1.2'),
     'vue-integration': ('vue-integration', '/kitchen-calculator-test/sintez-vue3/', 'Единая сборка Vue 3'),
 }
 
@@ -85,6 +86,15 @@ def package(output,source,target='preview',root=ROOT):
     html=(output/'index.html').read_text()
     if vue_build:
         html = add_vue(output, root, html)
+        if target == 'bureau-12':
+            shutil.copyfile(root/'assets/bureau-measuring-jug.webp',output/'assets/bureau-measuring-jug.webp')
+            html=html.replace('</head>', '<link rel="preload" as="image" href="assets/bureau-measuring-jug.webp">\n</head>')
+            modules = ['js/bureau-integration.js', 'js/bureau-report.js']
+            for name in modules:
+                shutil.copyfile(root/name, output/name)
+            anchor = '<script defer src="js/vue-workspace.js">'
+            html = html.replace(anchor, ''.join(f'<script defer src="{m}"></script>\n  ' for m in modules) + anchor)
+            html = html.replace('data-default-kitchen-theme="graphite"', 'data-default-kitchen-theme="emerald"')
     notice='ТЕСТ PR №2 · Отдельное хранилище. Рабочие продукты и рецепты здесь не используются.'
     assert html.count(notice)==1
     html=html.replace(notice,f'СИНТЕЗ МЕРЫ · {caption} · Отдельная тестовая база.' if vue_build else 'СИНТЕЗ МЕРЫ · Единые расходы · Отдельная тестовая база.' if target=='expenses' else 'СИНТЕЗ МЕРЫ · Финансовый журнал · Отдельная тестовая база.' if target=='finance' else 'СИНТЕЗ МЕРЫ · Проверка стеклянного оформления. Общая тестовая база /sintez/.' if target in ['glass','showcase','workspace','homebook','classic','finance','expenses'] else 'СИНТЕЗ МЕРЫ · Проверка главного экрана. Общая тестовая база /sintez/.' if target=='modes' else 'СИНТЕЗ МЕРЫ · Проверка единого выпуска. Общая тестовая база /sintez/.' if target=='preview' else 'СИНТЕЗ МЕРЫ · Рабочая версия')

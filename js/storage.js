@@ -39,6 +39,7 @@
   function copyJSON(value, allowUndefined = false) {
     let nodes = 0, budget = 0;
     const ancestors = new Set();
+    const keySizes = new Map();
     function addBytes(source) {
       budget += utf8Bytes(source);
       if (budget > MAX_IMPORT_BYTES) fail('Данные больше 50 МБ. Дополнительные поля не удалены: операция отменена.');
@@ -72,7 +73,10 @@
           if (typeof key !== 'string' || unsafeKey(key)) fail('JSON-данные содержат недопустимое служебное поле.');
           const descriptor = Object.getOwnPropertyDescriptor(item,key);
           if (!descriptor?.enumerable || !Object.hasOwn(descriptor,'value')) fail('JSON-данные содержат вычисляемое или скрытое поле.');
-          addBytes((count++ ? ',' : '') + JSON.stringify(key) + ':');
+          let size=keySizes.get(key);
+          if(size===undefined){size=utf8Bytes(JSON.stringify(key))+1;if(keySizes.size<512)keySizes.set(key,size);}
+          budget+=size+(count++ ? 1 : 0);
+          if(budget>MAX_IMPORT_BYTES)fail('Данные больше 50 МБ.');
           result[key] = visit(descriptor.value,depth+1);
         }
       }
@@ -177,11 +181,16 @@
     if(input.bureauBook!==undefined){
       const book=input.bureauBook;object(book,'Записная книжка');
       if(!Array.isArray(book.records)||!Array.isArray(book.history))fail('Проверьте справочник и историю расчётов.');
+      if(book.memo!==undefined)text(book.memo,'Рабочая заметка',false,4000);
+      const recordIds=new Set();
       for(const row of [...book.records,...book.history]){
         object(row,'Запись бюро');text(row.id,'Идентификатор записи',true,200);object(row.fields,'Параметры записи');
+        if(recordIds.has(row.id))fail('Повторяющийся идентификатор записи бюро.');
+        recordIds.add(row.id);
         if(!Object.values(row.fields).every(v=>['string','number','boolean'].includes(typeof v)))fail('Проверьте параметры записи.');
       }
       for(const r of book.records){
+        if(r.revision!==undefined && (!Number.isSafeInteger(r.revision)||r.revision<1))fail('Неверная версия профиля.');
         if(!['Плотность','Коэффициент'].includes(r.kind)||typeof r.fields.product!=='string'||typeof r.fields.method!=='string')fail('Некорректная запись справочника.');
         if(r.kind==='Плотность'?!(Number.isFinite(r.density)&&r.density>0):!(Number.isFinite(r.yieldPct)&&r.yieldPct>=0))fail('Неверное значение коэффициента.');
       }
@@ -303,6 +312,12 @@
             object(row.processing,prefix);
             if(!Array.isArray(row.processing.stages)||row.processing.stages.length>100||!row.processing.stages.every(v=>Number.isFinite(v)&&v>=0))fail(prefix+': проверьте этапы обработки.');
             text(row.processing.name,prefix);
+            if(row.processing.profileId!==undefined){
+              text(row.processing.profileId,prefix,true,200);
+              if(row.processing.productId!==row.refId || !(row.processing.stages.length===1 && row.processing.stages[0]>0) ||
+                 !Number.isSafeInteger(row.processing.revision)||row.processing.revision<1 || row.lossPercent!=null || row.outputGrams!=null)
+                fail(prefix+': несовместимый снимок технологического профиля.');
+            }
           }
           return extensions(row,['id','refId','quantity','unit','lossPercent','outputGrams','note'],{
             id: id(row.id, prefix + ', id'),
@@ -395,6 +410,9 @@
     let value;
     try { value = JSON.parse(source); }
     catch (_) { fail('Не удалось прочитать JSON. Проверьте, что выбран файл резервной копии.'); }
+    return normalizeParsed(value,source.length);
+  }
+  function normalizeParsed(value,sourceLength) {
     // JSON.parse has already detached plain data, with no getters, cycles or
     // sparse arrays. Check structural limits and reserved keys without cloning
     // the entire book a second time. Arbitrary JS inputs still use copyJSON.
@@ -415,7 +433,7 @@
     // Numeric exponents can expand when written canonically. Even in the
     // worst case they add less than 24 bytes per node; avoid serializing twice
     // for normal-size files without relaxing the structural byte limit.
-    if (source.length * 3 + nodes * 24 > MAX_IMPORT_BYTES && tooLarge(JSON.stringify(value))) {
+    if (sourceLength * 3 + nodes * 24 > MAX_IMPORT_BYTES && tooLarge(JSON.stringify(value))) {
       fail('Данные больше 50 МБ. Операция отменена.');
     }
     return normalize(value);
@@ -458,8 +476,21 @@
       return { ok: false, error: (written?'Результат записи не подтверждён: ':'Не удалось сохранить данные: ') + error.message + ' Скачайте JSON, чтобы не потерять изменения.', ...(written?{commitUncertain:true}:{}) };
     }
   }
+  function prepareRecipeSave(previousSource, recipe) {
+    // All unchanged records come from the exact string protected by the write CAS.
+    if(typeof previousSource!=='string'||tooLarge(previousSource)) fail('Некорректный исходный снимок.');
+    const book=JSON.parse(previousSource);
+    if(!Array.isArray(book?.recipes))fail('Нет списка рецептов.');
+    const changed=copyJSON(recipe);
+    const index=book.recipes.findIndex(item=>item.id===changed.id);
+    if(index<0)book.recipes.push(changed);else book.recipes[index]=changed;
+    // Keep global graph, ID, depth, node and byte validation for the entire candidate.
+    return preparedData(normalizeParsed(book,previousSource.length+JSON.stringify(changed).length));
+  }
   function prepareSave(input) {
-    const data = validate(input);
+    return preparedData(validate(input));
+  }
+  function preparedData(data) {
     if (data.recipes.some(recipe => recipe.photo !== undefined || recipe.photos !== undefined)) {
       fail('Сначала сохраните фотографии в отдельном хранилище устройства.');
     }
@@ -476,5 +507,5 @@
       return { ok:false,error:'Не удалось сохранить данные: '+error.message+' Скачайте JSON, чтобы не потерять изменения.' };
     }
   }
-  return { KEY, MAX_IMPORT_BYTES, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_RECIPE_DEPTH, folderName, expenseConfig, validate, parseJSON, stringify, empty, snapshot, load, prepareSave, save };
+  return { KEY, MAX_IMPORT_BYTES, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_RECIPE_DEPTH, folderName, expenseConfig, validate, parseJSON, stringify, empty, snapshot, load, prepareSave, prepareRecipeSave, save };
 });
