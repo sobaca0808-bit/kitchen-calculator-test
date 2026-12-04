@@ -1,0 +1,53 @@
+name: SM licensing private-build checks
+on:
+  push:
+    branches: [feature/sm-licensing-center]
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm --prefix licensing ci
+      - run: npm --prefix licensing test
+      - run: npm run build
+        shell: bash
+      - name: Bureau regressions
+        if: runner.os == 'Linux'
+        shell: bash
+        run: node --test $(find tests -name '*.test.js' ! -name '*browser.test.js')
+      - name: Private client browser checks
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-fund --no-audit playwright@1.62.1
+          python licensing/build.py --template-only --out "$RUNNER_TEMP/template"
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node licensing/tests/browser.cjs "$RUNNER_TEMP/template" "$RUNNER_TEMP/proof"
+      - name: Assemble and test the actual Windows kit locally on the runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm pack node-win-x64@24.22.3 --pack-destination "$env:RUNNER_TEMP" --silent
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE' -OutFile "$env:RUNNER_TEMP/node-license"
+          python licensing/build.py --runtime "$env:RUNNER_TEMP/node-win-x64-24.22.3.tgz" --node-license "$env:RUNNER_TEMP/node-license" --out "$env:RUNNER_TEMP/private-kit"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $kit = (Get-ChildItem "$env:RUNNER_TEMP/private-kit/SM-Licensing-win-x64-*.zip").FullName
+          ./licensing/windows/smoke.ps1 -Archive $kit

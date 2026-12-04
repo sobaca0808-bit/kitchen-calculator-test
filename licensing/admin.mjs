@@ -1,4 +1,5 @@
 import {scryptSync,randomBytes,timingSafeEqual} from 'node:crypto';
+import {statfsSync} from 'node:fs';
 import {TOTP,Secret} from 'otpauth';
 import {uid,secret,digest,word,list,integer,need,DAY,transaction} from './store.mjs';
 
@@ -33,20 +34,31 @@ const queries={
  updates:'select * from releases',
  support:'select * from tickets',
  notifications:'select * from outbox',
+ notices:'select * from notices',
  templates:'select * from templates',
  security:'select * from audit',legal:'select * from documents',
  consents:'select id,owner,document,at from consents',
 };
-export function view(s,section,user,{q='',page=1}={}){
+export function view(s,section,user,{q='',page=1,period=30,sort='',direction='asc'}={}){
   if(user.role==='support')need(['dashboard','support','owners','licenses','devices'].includes(section),403,'ROLE');
   if(section==='dashboard'){
-    return ['products','owners','devices','licenses','tickets','payments'].map(name=>({name,count:s.first('select count(*) n from '+name).n}));
+    const now=s.clock(),from=now-integer(Number(period),1,3650)*DAY;
+    const rows=['products','owners','devices','licenses','tickets','payments'].filter(name=>user.role!=='support'||!['payments','products'].includes(name)).map(name=>({name,count:s.first('select count(*) n from '+name).n}));
+    rows.push({name:'organizations',count:s.first('select count(distinct org) n from owners').n},
+      {name:'newDevices',count:s.first('select count(*) n from devices where created>=?',from).n},
+      {name:'newTickets',count:s.first('select count(*) n from tickets where at>=?',from).n},
+      {name:'expiring',count:s.first("select count(*) n from licenses where status='active' and end>? and end<=?",now,now+7*DAY).n});
+    for(const state of ['created','active','expired','suspended','revoked']){
+      const n=s.first("select count(*) n from licenses where (case when status='active' and end<=? then 'expired' else status end)=?",now,state).n;
+      rows.push({name:state,count:n});
+    }return rows;
   }
-  if(section==='server')return [{database:s.first('pragma quick_check').quick_check,environment:s.environment,schema:1,pending:s.first("select count(*) n from outbox where status='pending'").n,lastBackup:s.first("select value from meta where key='backupAt'")?.value||null}];
+  if(section==='server')return [{database:s.first('pragma quick_check').quick_check,environment:s.environment,schema:1,pending:s.first("select count(*) n from outbox where status='pending'").n,freeMiB:Math.floor(statfsSync(s.dir).bavail*statfsSync(s.dir).bsize/1048576),lastBackup:s.first("select value from meta where key='backupAt'")?.value||null}];
   need(Object.hasOwn(queries,section),404);const sql=queries[section],params=sql.includes(':now')?{now:s.clock()}:{};
   // Columns originate exclusively from these fixed queries.
   const columns=s.db.prepare(sql).columns().map(c=>c.name);
-  return s.db.prepare('select * from ('+sql+') where '+columns.map(c=>'cast("'+c+'" as text) like :filter').join(' or ')+' order by '+(section==='security'?'id desc':'1')+' limit 51 offset :offset').all({...params,filter:'%'+String(q).slice(0,120)+'%',offset:(integer(Number(page),1,1000000)-1)*50});
+  const order=columns.includes(sort)?'\"'+sort+'\" '+(direction==='desc'?'desc':'asc'):(section==='security'?'id desc':'1');
+  return s.db.prepare('select * from ('+sql+') where '+columns.map(c=>'cast("'+c+'" as text) like :filter').join(' or ')+' order by '+order+' limit 51 offset :offset').all({...params,filter:'%'+String(q).slice(0,120)+'%',offset:(integer(Number(page),1,1000000)-1)*50});
 }
 function changeLicense(s,id,op,days){
   const l=s.first('select * from licenses where id=?',word(id));need(l,404);
@@ -71,7 +83,7 @@ export function command(s,user,input){
     if(old){need(old.actor===user.id&&old.fingerprint===fp,409,'DUPLICATE');return JSON.parse(old.result)}
     let result={ok:true};
     switch(action){
-    case 'product':s.product(p.id,p.name,p.kind,{description:String(p.description||'').slice(0,500),support:String(p.support||'').slice(0,220)});break;
+    case 'product':s.product(p.id,p.name,p.kind,{description:String(p.description||'').slice(0,500),support:String(p.support||'').slice(0,220),platform:String(p.platform||'PWA').slice(0,80),editions:list(p.editions||[]),modules:list(p.modules||[])});break;
     case 'plan':result={id:s.plan(p.product,p)};break;
     case 'publish':{
       need(s.first('select id from plans where product=?',p.product),409,'PLAN');
@@ -81,15 +93,22 @@ export function command(s,user,input){
     case 'archive':need(s.run("update products set status='archived' where id=?",word(p.product)).changes,404);break;
     case 'owner':result=s.owner(p.label,p.org||uid(),p.branch||uid());break;
     case 'issue':{
-      if(p.kind==='test'&&s.first('select status from products where id=?',p.product)?.status==='draft'){
-        s.run("update products set status='local' where id=?",p.product);
-      }
       result={id:s.issue(word(p.owner),word(p.product),p.kind,p.end||null)};break;
     }
     case 'licenses':{
       need(Array.isArray(p.ids)&&p.ids.length>0&&p.ids.length<=200);const ids=[...new Set(p.ids)];
       for(const id of ids)changeLicense(s,id,p.operation,p.days);
       result={count:ids.length};break;
+    }
+    case 'replan':{
+      const plan=s.first('select * from plans where id=?',word(p.plan)),license=s.first('select * from licenses where id=?',word(p.license));
+      need(plan&&license&&plan.product===license.product&&license.status!=='revoked',409,'TRANSITION');
+      const policy=JSON.parse(plan.policy);need(s.first('select count(*) n from devices where license=? and active=1',license.id).n<=policy.devices,409,'DEVICE_LIMIT');
+      s.run('update licenses set plan=? where id=?',plan.id,license.id);break;
+    }
+    case 'reminders':{
+      need(Array.isArray(p.days)&&p.days.length>0&&p.days.length<=7);const days=[...new Set(p.days.map(d=>integer(Number(d),1,90)))];
+      s.run("insert or replace into policy values('reminders',?)",JSON.stringify(days));break;
     }
     case 'detach':need(s.run('update devices set active=0 where id=? and active=1',word(p.device)).changes,409,'DEVICE');break;
     case 'payment':result=savePayment(s,p);break;

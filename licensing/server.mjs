@@ -4,6 +4,7 @@ import {dirname,join,resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {openStore,need,Failure,transaction,word,digest,uid} from './store.mjs';
+import {attachBot} from './delivery.mjs';
 import {login,view,command,savePayment} from './admin.mjs';
 
 export const root=dirname(fileURLToPath(import.meta.url));
@@ -66,7 +67,7 @@ export function listeners(s,c){
         limit('api:'+req.socket.remoteAddress,240);
         if(method==='GET'&&path==='/v1/health')return send(200,{status:'ok',api:1});
         if(method==='GET'&&path==='/v1/challenge')return send(200,s.challenge());
-        if(method==='POST'&&['activate','refresh','detach','support','consent','inbox'].some(a=>path==='/v1/'+a))return send(200,s.client(path.split('/').pop(),(await body(req)).value));
+        if(method==='POST'&&['activate','refresh','detach','support','consent','inbox','preferences'].some(a=>path==='/v1/'+a))return send(200,s.client(path.split('/').pop(),(await body(req)).value));
         if(method==='GET'&&path==='/v1/catalog'){
           const product=word(u.searchParams.get('product')),channel=u.searchParams.get('channel')||'stable';need(['test','stable'].includes(channel));
           const info=s.first("select name,kind,details from products where id=? and status in ('local','published')",product);need(info,404);
@@ -93,5 +94,5 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const c=config();const s=openStore(c.dir,c.environment);const servers=listeners(s,c);
   for(const [kind,server] of Object.entries(servers))server.listen(c[kind+'Port'],'127.0.0.1');
   console.log('Локальные адреса:',c.adminOrigin,c.appOrigin);
-  const stop=()=>{for(const srv of Object.values(servers))srv.close();};process.on('SIGINT',stop);process.on('SIGTERM',stop);
+  const closeBot=attachBot(s);const stop=()=>{closeBot();for(const srv of Object.values(servers))srv.close();};process.on('SIGINT',stop);process.on('SIGTERM',stop);
 }

@@ -36,6 +36,8 @@ create table documents(id text primary key,product text not null references prod
 create table consents(id text primary key,owner text not null references owners,document text not null references documents,at integer not null,unique(owner,document));
 create table commands(id text primary key,actor text not null,fingerprint text not null,result text not null);
 create table policy(name text primary key,value text not null);
+create table notices(id text primary key,owner text not null references owners,product text not null references products,kind text not null,body text not null,at integer not null,unique(owner,product,kind));
+create table preferences(owner text not null references owners,product text not null references products,reminders integer not null,primary key(owner,product));
 pragma user_version=1;`;
 export function openStore(directory,environment,{create=false,clock=Date.now}={}){
   need(['test','production'].includes(environment));const dir=resolve(directory),file=join(dir,'center.sqlite');
@@ -78,7 +80,7 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
   }
   function issue(ownerId,productId,kind='trial',until=null){
     need(types.includes(kind));const record=first('select * from products where id=?',productId);
-    need(record&&['local','published'].includes(record.status),409,'PRODUCT_CLOSED');
+    need(record&&(['local','published'].includes(record.status)||record.status==='draft'&&kind==='test'),409,'PRODUCT_CLOSED');
     const p=first('select * from plans where product=? order by version desc limit 1',productId);need(p,409);
     if(!['trial','perpetual','free'].includes(kind))integer(until,clock()+1,8640000000000000);
     const id=uid();run('insert into licenses values(?,?,?,?,?,?,null,?)',id,ownerId,productId,p.id,kind,'created',until);return id;
@@ -106,7 +108,8 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
         license=first('select * from licenses where id=? and product=?',device.license,body.product);need(license,403,'AUDIENCE');
       }
       const now=clock(),p=JSON.parse(first('select policy from plans where id=?',license.plan).policy);
-      if(action==='inbox')return {tickets:all('select id,kind,message,status,answer,at from tickets where owner=? and product=? order by at desc limit 50',license.owner,license.product)};
+      if(action==='preferences'){need(typeof body.data?.reminders==='boolean');run('insert or replace into preferences values(?,?,?)',license.owner,license.product,Number(body.data.reminders));return {ok:true}}
+      if(action==='inbox')return {notices:all('select kind,body,at from notices where owner=? and product=? order by at desc limit 50',license.owner,license.product),tickets:all('select id,kind,message,status,answer,at from tickets where owner=? and product=? order by at desc limit 50',license.owner,license.product)};
       if(action==='consent'){
         const doc=first('select id from documents where id=? and product=? and effective<=?',word(body.data?.document),license.product,now);need(doc,404);
         run('insert or ignore into consents values(?,?,?,?)',uid(),license.owner,doc.id,now);return {ok:true};
