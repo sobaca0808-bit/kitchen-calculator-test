@@ -44,16 +44,31 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
   mkdirSync(dir,{recursive:true,mode:0o700});need(create?!existsSync(file):existsSync(file),409,'STORE_STATE');
   const db=new DatabaseSync(file);db.exec('pragma foreign_keys=on; pragma journal_mode=WAL; pragma busy_timeout=3000; pragma synchronous=FULL;');
   if(create)transaction(db,()=>{db.exec(schema);db.prepare('insert into meta values(?,?)').run('environment',environment)});
-  need(db.prepare('pragma user_version').get().user_version===1 && db.prepare("select value from meta where key='environment'").get()?.value===environment,409,'ENVIRONMENT');
+  need([1,2].includes(db.prepare('pragma user_version').get().user_version) && db.prepare("select value from meta where key='environment'").get()?.value===environment,409,'ENVIRONMENT');
+  if(db.prepare('pragma user_version').get().user_version===1)transaction(db,()=>{
+    if(db.prepare('pragma user_version').get().user_version===2)return;
+    db.exec(`
+create table artifacts(product text not null references products,sha256 text not null,size integer not null,at integer not null,primary key(product,sha256));
+create table published_files(product text not null references products,sha256 text not null,channel text not null,rollout integer not null,primary key(product,sha256,channel));
+create table replies(id text primary key,ticket text not null references tickets,body text not null,at integer not null);
+create table ticket_priority(ticket text primary key references tickets,priority text not null);
+create table quotes(license text primary key references licenses,price integer not null,currency text not null,promotion text not null);
+pragma user_version=2;`);
+  });
   const first=(sql,...args)=>db.prepare(sql).get(...args),all=(sql,...args)=>db.prepare(sql).all(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
   const audit=(actor,action,subject='',reason='')=>run('insert into audit(at,actor,action,subject,reason) values(?,?,?,?,?)',clock(),actor,action,subject,reason);
   const keysDir=join(dir,'keys');mkdirSync(keysDir,{mode:0o700,recursive:true});
-  function rotate(){
+  function prepareKey(){
     const pair=generateKeyPairSync('ed25519'),id=uid();
     writeFileSync(join(keysDir,id+'.pem'),pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'});
     const pub=pair.publicKey.export({format:'jwk'});
-    transaction(db,()=>{run('insert into meta values(?,?)','pub:'+id,JSON.stringify(pub));run("insert or replace into meta values('active',?)",id);audit('owner-cli','key.rotate',id)});return id;
+    transaction(db,()=>{run('insert into meta values(?,?)','pub:'+id,JSON.stringify(pub));audit('owner-cli','key.prepare',id)});return id;
   }
+  function activateKey(id){
+    need(typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id)&&first('select key from meta where key=?','pub:'+id)&&existsSync(join(keysDir,id+'.pem')),404,'KEY');
+    transaction(db,()=>{run("insert or replace into meta values('active',?)",id);audit('owner-cli','key.activate',id)});
+  }
+  function rotate(){const kid=prepareKey();activateKey(kid);return kid}
   if(create)rotate();
   function trust(){return Object.fromEntries(all("select * from meta where key like 'pub:%'").map(k=>[k.key.slice(4),JSON.parse(k.value)]))}
   function signed(purpose,claims){
@@ -68,7 +83,9 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
   function plan(product,policy){
     need(first('select id from products where id=?',product),404);
     const p={trialDays:integer(policy.trialDays,1,365),offlineDays:integer(policy.offlineDays,1,7),devices:integer(policy.devices,1,10000),seats:integer(policy.seats??1,1,100000),features:list(policy.features),priceMinor:integer(policy.priceMinor??0,0,1e12),currency:word(policy.currency??'RUB',3)};
-    need(/^[A-Z]{3}$/.test(p.currency));const id=uid();
+    need(/^[A-Z]{3}$/.test(p.currency));
+    p.discountPct=integer(policy.discountPct??0,0,100);p.promo=String(policy.promo||'').trim().toUpperCase();
+    need(!p.promo||/^[A-Z0-9_-]{1,40}$/.test(p.promo));const id=uid();
     run('insert into plans values(?,?,?,?,?)',id,product,first('select coalesce(max(version),0)+1 n from plans where product=?',product).n,JSON.stringify(p),clock());return id;
   }
   if(create)transaction(db,()=>{for(const [id,name,days,kind] of [['kitchen-bureau','Кухонное бюро',30,'single'],['base-calculator','Базовый калькулятор',3,'single'],['restovector','РестоВектор','30','complex']]){
@@ -78,12 +95,18 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
   function owner(label,org=uid(),branch=uid()){
     const id=uid(),code=secret();run('insert into owners values(?,?,?,?,?)',id,word(label),digest(code),word(org),word(branch));return {id,code};
   }
-  function issue(ownerId,productId,kind='trial',until=null){
+  function quote(productId,promotion=''){
+    const record=first('select id,policy,version from plans where product=? order by version desc limit 1',productId);need(record,404,'PLAN');
+    const p=JSON.parse(record.policy),code=String(promotion||'').trim().toUpperCase();need(!code||code===p.promo,400,'PROMO');
+    const pct=p.promo&&!code?0:p.discountPct||0;
+    return {plan:record.id,version:record.version,price:Math.round(p.priceMinor*(100-pct)/100),currency:p.currency,promotion:code};
+  }
+  function issue(ownerId,productId,kind='trial',until=null,promotion=''){
     need(types.includes(kind));const record=first('select * from products where id=?',productId);
     need(record&&(['local','published'].includes(record.status)||record.status==='draft'&&kind==='test'),409,'PRODUCT_CLOSED');
-    const p=first('select * from plans where product=? order by version desc limit 1',productId);need(p,409);
+    const terms=quote(productId,promotion);
     if(!['trial','perpetual','free'].includes(kind))integer(until,clock()+1,8640000000000000);
-    const id=uid();run('insert into licenses values(?,?,?,?,?,?,null,?)',id,ownerId,productId,p.id,kind,'created',until);return id;
+    const id=uid();run('insert into licenses values(?,?,?,?,?,?,null,?)',id,ownerId,productId,terms.plan,kind,'created',until);run('insert into quotes values(?,?,?,?)',id,terms.price,terms.currency,terms.promotion);return id;
   }
   function challenge(){run('delete from challenges where expires<=?',clock());const id=uid(),nonce=secret();run('insert into challenges values(?,?,?)',id,nonce,clock()+90000);return {id,nonce}}
   function proof(body,action){
@@ -109,7 +132,7 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
       }
       const now=clock(),p=JSON.parse(first('select policy from plans where id=?',license.plan).policy);
       if(action==='preferences'){need(typeof body.data?.reminders==='boolean');run('insert or replace into preferences values(?,?,?)',license.owner,license.product,Number(body.data.reminders));return {ok:true}}
-      if(action==='inbox')return {notices:all('select kind,body,at from notices where owner=? and product=? order by at desc limit 50',license.owner,license.product),tickets:all('select id,kind,message,status,answer,at from tickets where owner=? and product=? order by at desc limit 50',license.owner,license.product)};
+      if(action==='inbox')return {history:all('select r.ticket,r.body,r.at from replies r join tickets t on t.id=r.ticket where t.owner=? and t.product=? order by r.at desc limit 100',license.owner,license.product),notices:all('select kind,body,at from notices where owner=? and product=? order by at desc limit 50',license.owner,license.product),tickets:all('select id,kind,message,status,answer,at from tickets where owner=? and product=? order by at desc limit 50',license.owner,license.product)};
       if(action==='consent'){
         const doc=first('select id from documents where id=? and product=? and effective<=?',word(body.data?.document),license.product,now);need(doc,404);
         run('insert or ignore into consents values(?,?,?,?)',uid(),license.owner,doc.id,now);return {ok:true};
@@ -132,9 +155,13 @@ export function openStore(directory,environment,{create=false,clock=Date.now}={}
         license.first=now;license.end=license.kind==='trial'?now+p.trialDays*DAY:license.end;
         run("update licenses set status='active',first=?,end=? where id=?",now,license.end,license.id);audit('client','license.start',license.id);
       }
+      if(action==='download'){
+        const file=first('select a.size,a.sha256,f.rollout from artifacts a join published_files f using(product,sha256) where a.product=? and a.sha256=? and f.channel=?',license.product,word(body.data?.sha256,64),word(body.data?.channel,10));
+        need(file&&parseInt(digest(device.id).slice(0,8),16)%100<file.rollout,403,'RELEASE');return file;
+      }
       const who=first('select org,branch from owners where id=?',license.owner);
       return {device:device.id,permit:signed('permit',{product:license.product,license:license.id,installation:device.id,thumb,organization:who.org,branch:who.branch,features:p.features,seats:p.seats,activated_at:license.first,issued_at:now,expires_at:license.end,offline_until:Math.min(now+p.offlineDays*DAY,license.end??Infinity)})};
     });
   }
-  return {db,dir,environment,clock,first,all,run,audit,rotate,trust,signed,product,plan,owner,issue,challenge,client};
+  return {db,dir,environment,clock,first,all,run,audit,rotate,prepareKey,activateKey,trust,signed,product,plan,owner,quote,issue,challenge,client};
 }

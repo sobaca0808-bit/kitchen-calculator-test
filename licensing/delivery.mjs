@@ -1,5 +1,6 @@
 import {need,DAY,uid,transaction} from './store.mjs';
 export async function deliver(s,send){
+  if(s.first("select value from meta where key='frozen'")?.value==='1')return false;
   const now=s.clock();
   // Lease one item. A crash makes the item eligible again after the lease.
   const row=s.first("update outbox set status='sending',attempts=attempts+1,next=? where id=(select id from outbox where status in ('pending','sending') and next<=? order by next limit 1) returning *",now+60000,now);
@@ -14,6 +15,7 @@ export async function deliver(s,send){
   return true;
 }
 export function reminders(s){
+  if(s.first("select value from meta where key='frozen'")?.value==='1')return;
   const now=s.clock(),days=JSON.parse(s.first("select value from policy where name='reminders'")?.value||'[7,3,1]');
   for(const d of days){
     const rows=s.all("select l.owner,l.product,l.end from licenses l left join preferences p on p.owner=l.owner and p.product=l.product where l.status='active' and coalesce(p.reminders,0)=1 and l.end>? and l.end<=?",now+(d-1)*DAY,now+d*DAY);

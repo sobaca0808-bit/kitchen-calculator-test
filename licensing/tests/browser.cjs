@@ -44,6 +44,16 @@ async function main(){
     s.run("update licenses set status='suspended' where id=?",id);await page.reload();await page.locator('#code').waitFor();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Требуется'));assert.equal(page.frames().length,1);
     assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).recipes.length,key),10000);
     s.run("update licenses set status='active' where id=?",id);await page.locator('#refresh').click();await page.locator('#open').click();frame=await workspace();assert.equal(await frame.evaluate(()=>KitchenStorage.snapshot().data.recipes.length),10000);
+    const apiStatus=await page.evaluate(async()=>{
+      const {openClient}=await import('./sdk/license.mjs'),trust=await fetch('./trust.json').then(r=>r.json()),client=await openClient(trust);
+      try{await client.call('download',{sha256:'0'.repeat(64),channel:'test'});return 'incorrect'}catch(e){return e.code}
+    });assert.equal(apiStatus,'RELEASE');
+    // Self-service transfer is destructive for this installation only and requires a separate confirmation.
+    await page.locator('#license').click();page.once('dialog',d=>d.dismiss());await page.locator('#detach').click();
+    assert.equal(s.first('select count(*) n from devices where active=1').n,1);
+    page.once('dialog',d=>d.accept());await page.locator('#detach').click();await page.waitForFunction(()=>document.querySelector('#hint').textContent.includes('отвязана'));
+    assert.equal(page.frames().length,1);assert.equal(s.first('select count(*) n from devices where active=1').n,0);
+    assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).recipes.length,key),10000);
     assert.deepEqual(errors,[]);console.log('Проверено: 12 разделов, 360/1366 px, активация, автономная перезагрузка, блокировка и восстановление 10 000 рецептов.');
   }finally{if(browser)await browser.close();if(baseline)await baseline.close();for(const v of servers)await new Promise(ok=>v.close(ok));if(s)s.db.close();fs.rmSync(dir,{recursive:true,force:true})}
 }

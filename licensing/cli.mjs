@@ -31,10 +31,12 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
       try{
         if(action==='provision')console.log('Локальный клиент готов:',provision(s,c,process.env.SM_TEMPLATE));
         else if(action==='backup'){need(arg);console.log(backup(s,resolve(arg),process.env.SM_BACKUP_PASSWORD,process.env.SM_KEY_PASSWORD))}
-        else if(action==='rotate'){s.rotate();provision(s,c,process.env.SM_TEMPLATE);console.log('Доверие клиента обновлено. Распространите новые публичные ключи.')}
+        else if(action==='rotate'){const kid=s.prepareKey();provision(s,c,process.env.SM_TEMPLATE);console.log('Новый открытый ключ подготовлен. После доставки доверия включите его командой activate-key',kid)}
+        else if(action==='activate-key'){s.activateKey(arg);console.log('Новые разрешения подписываются выбранным ключом.')}
+        else if(['freeze','resume-writes'].includes(action)){s.run("insert or replace into meta values('frozen',?)",action==='freeze'?'1':'0');s.audit('owner-cli',action);console.log(action==='freeze'?'Запись остановлена для переноса.':'Запись разрешена на этом экземпляре.')}
         else if(action==='health'){console.log('SQLite:',s.first('pragma quick_check').quick_check,'; API:',(await (await fetch(c.apiOrigin+'/v1/health',{signal:AbortSignal.timeout(3000)})).json()).status)}
         else if(action==='passport')console.log(readFileSync(new URL('./build-info.json',import.meta.url),'utf8'));
-        else throw Error('Команды: init, provision, health, backup, restore, rotate, passport');
+        else throw Error('Команды: init, provision, health, backup, restore, freeze, resume-writes, rotate, activate-key, passport');
       }finally{s.db.close()}
     }
   }catch(e){console.error('Операция не выполнена:',e.code||e.message);process.exitCode=1}

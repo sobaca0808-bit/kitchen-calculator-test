@@ -21,8 +21,9 @@ export async function checkPermit(token,trust,device,now,highwater){
   requireThat(now<c.offline_until,'Автономный допуск закончился. Требуется проверка на сервере.');
   return c;
 }
-async function request(api,path,data){
-  const response=await fetch(api+'/v1/'+path,{method:data?'POST':'GET',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000),...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+async function request(api,path,data,binary=false){
+  const response=await fetch(api+'/v1/'+path,{method:data?'POST':'GET',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(binary?120000:8000),...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+  if(binary&&response.ok)return response;
   const result=await response.json();if(!response.ok)throw Object.assign(Error(result.message||'Сервис отклонил запрос.'),{code:result.error,status:response.status});return result;
 }
 async function stateStore(trust){
@@ -51,7 +52,7 @@ export async function openClient(trust){
   async function call(action,data={}){
     const {id,nonce}=await request(trust.api,'challenge');
     const message=enc.encode(JSON.stringify([1,trust.environment,action,trust.product,d.id,id,nonce,data]));
-    return request(trust.api,action,{key:d.key,id,signature:encode(await sign(message)),product:trust.product,device:d.id,data});
+    return request(trust.api,action,{key:d.key,id,signature:encode(await sign(message)),product:trust.product,device:d.id,data},action==='download');
   }
   async function local(){
     d=await modify(old=>old);
@@ -71,5 +72,8 @@ export async function openClient(trust){
       throw error;
     }
   }
-  return {local,sync,call,catalog:()=>request(trust.api,'catalog?product='+encodeURIComponent(trust.product)+'&channel='+encodeURIComponent(trust.channel||'test')),get device(){return d.id}};
+  async function detach(){
+    await call('detach');d=await modify(old=>({...old,permit:null}));
+  }
+  return {local,sync,call,detach,catalog:()=>request(trust.api,'catalog?product='+encodeURIComponent(trust.product)+'&channel='+encodeURIComponent(trust.channel||'test')),get device(){return d.id}};
 }

@@ -96,3 +96,48 @@ test('consented reminders, package change, legal revision and release signatures
   const data=Buffer.from('local test archive');admin.cmd('release',{product:f.product,channel:'test',version:'0.1.1',url:'https://example.invalid/client.zip',sha256:digest(data),notes:'Тест',rollout:20});
   const manifest=await signedClaims(f.s.first('select manifest from releases').manifest,f.trust,'release');assert.equal(manifest.sha256,digest(data));assert.notEqual(manifest.sha256,digest(Buffer.concat([data,Buffer.from('x')])));
 });
+test('private update bytes require a signed release, entitled device and matching audience',async t=>{
+  const {Readable}=await import('node:stream'),{upload}=await import('../artifacts.mjs'),f=fixture(t),admin=staff(f.s),a=installation(f);a.activate();
+  const bytes=Buffer.from([80,75,3,4,0,1]),input=Readable.from([bytes]);input.headers={'content-type':'application/zip','content-length':String(bytes.length)};
+  const file=await upload(f.s,input,f.product,admin.user.id),data={sha256:file.sha256,channel:'test'};assert.throws(()=>a.call('download',data),/RELEASE/);
+  admin.cmd('release',{product:f.product,version:'1.2.1',channel:'test',notes:'Обновление',sha256:file.sha256});assert.equal(a.call('download',data).size,bytes.length);
+  const k=secret(),d=secret(),b=backup(f.s,join(f.dir,'copies'),d,k),dest=join(f.dir,'cold');
+  restore(b,dest,'test',d,k);assert.deepEqual(readFileSync(join(dest,'artifacts',file.sha256)),bytes);
+  const sealed=join(b,'artifacts',file.sha256+'.sm'),corrupted=readFileSync(sealed);corrupted[48]^=1;writeFileSync(sealed,corrupted);assert.throws(()=>restore(b,dest+'2','test',d,k));
+  assert.throws(()=>a.call('download',{...data,channel:'stable'}),/RELEASE/);admin.cmd('licenses',{ids:[f.license],operation:'revoke'});assert.throws(()=>a.call('download',data),/REVOKED/);
+});
+test('versioned discount quote is frozen at issue; migration preserves existing owners and environment',t=>{
+  const f=fixture(t),s=f.s,second=s.owner('Второй');
+  s.plan(f.product,{trialDays:30,offlineDays:7,devices:1,features:['work'],priceMinor:5999,discountPct:15,promo:'TEST15'});
+  assert.equal(s.quote(f.product).price,5999);assert.equal(s.quote(f.product,'test15').price,5099);assert.throws(()=>s.quote(f.product,'other'),/PROMO/);
+  const id=s.issue(second.id,f.product,'trial',null,'TEST15');s.plan(f.product,{trialDays:2,offlineDays:1,devices:1,features:[],priceMinor:100});assert.equal(s.first('select price from quotes where license=?',id).price,5099);
+  s.db.exec('drop table replies; drop table ticket_priority; drop table quotes; drop table published_files; drop table artifacts; pragma user_version=1');
+  assert.throws(()=>openStore(f.dir,'production'),/ENVIRONMENT/);const updated=openStore(f.dir,'test');try{assert.equal(updated.first('pragma user_version').user_version,2);assert.equal(updated.first('select count(*) n from owners').n,2)}finally{updated.db.close()}
+});
+test('support replies preserve history and priority, and signed operations cannot cross tenants',t=>{
+  const f=fixture(t),a=installation(f),admin=staff(f.s),other=f.s.owner('Другой');f.s.issue(other.id,f.product);const b=installation({...f,user:other});b.activate();a.activate();
+  const {id}=a.call('support',{message:'Вопрос'});admin.cmd('answer',{id,answer:'Первый'});admin.cmd('answer',{id,answer:'Второй'});admin.cmd('priority',{id,priority:'high'});
+  assert.equal(a.call('inbox').history.length,2);assert.equal(b.call('inbox').history.length,0);assert.equal(view(f.s,'support',admin.user)[0].priority,'high');
+});
+test('private release ZIP is delivered through HTTP only to an authorized installation',async t=>{
+  const f=fixture(t),admin=staff(f.s),device=installation(f);device.activate();
+  const c={dir:f.dir},servers=listeners(f.s,c);for(const [k,s] of Object.entries(servers)){await new Promise(ok=>s.listen(0,'127.0.0.1',ok));c[k+'Origin']='http://127.0.0.1:'+s.address().port;c[k+'Port']=s.address().port;t.after(()=>s.close())}
+  const login=await fetch(c.adminOrigin+'/admin/v1/login',{method:'POST',headers:{Origin:c.adminOrigin,'Content-Type':'application/json'},body:JSON.stringify({name:'admin',password:admin.password,otp:admin.auth.recovery[0]})});
+  const cookie=login.headers.get('set-cookie').split(';')[0],{csrf}=await login.json(),bytes=Buffer.from([80,75,3,4,0,3]);
+  const headers={cookie,Origin:c.adminOrigin,'Content-Type':'application/zip','X-CSRF-Token':csrf},uri=c.adminOrigin+'/admin/v1/artifact?product='+f.product;
+  assert.equal((await fetch(uri,{method:'POST',headers:{...headers,'X-CSRF-Token':''},body:bytes})).status,403);
+  const added=await fetch(uri,{method:'POST',headers,body:bytes});assert.equal(added.status,201);const {sha256}=await added.json();
+  admin.cmd('release',{product:f.product,version:'1.2.1',channel:'test',notes:'Обновление',sha256});
+  const fetchFile=()=>fetch(c.apiOrigin+'/v1/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(device.body('download',{sha256,channel:'test'}))});
+  const r=await fetchFile();assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),bytes);
+  admin.cmd('release',{product:f.product,version:'1.2.0',channel:'test',notes:'Откат',url:'https://example.invalid/approved.zip',sha256:digest('approved')});
+  assert.equal((await fetchFile()).status,403);
+});
+test('staged rotation and migration fence preserve the current issuer until explicit cutover',async t=>{
+  const f=fixture(t),a=installation(f);const original=a.activate(),kid=f.s.prepareKey();
+  const during=a.call('refresh');await signedClaims(during.permit,f.trust,'permit');f.s.activateKey(kid);
+  await assert.rejects(signedClaims(a.call('refresh').permit,f.trust,'permit'));await signedClaims(original.permit,{...f.trust,keys:f.s.trust()},'permit');
+  const c={dir:f.dir},srv=listeners(f.s,c).api;await new Promise(ok=>srv.listen(0,'127.0.0.1',ok));c.apiOrigin='http://127.0.0.1:'+srv.address().port;t.after(()=>srv.close());
+  f.s.run("insert into meta values('frozen','1')");assert.equal((await fetch(c.apiOrigin+'/v1/challenge')).status,503);assert.equal((await fetch(c.apiOrigin+'/v1/health')).status,200);
+  f.s.run("update meta set value='0' where key='frozen'");assert.equal((await fetch(c.apiOrigin+'/v1/challenge')).status,200);
+});

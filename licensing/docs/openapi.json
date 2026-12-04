@@ -799,6 +799,145 @@
           "url": "http://127.0.0.1:8421"
         }
       ]
+    },
+    "/admin/v1/artifact": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8421"
+        }
+      ],
+      "post": {
+        "summary": "Закрытый архив продукта до 96 МиБ",
+        "parameters": [
+          {
+            "name": "product",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Запрос отклонён"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/quote": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8421"
+        }
+      ],
+      "get": {
+        "summary": "Предпросмотр цены тарифа и промокода",
+        "parameters": [
+          {
+            "name": "product",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Запрос отклонён"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/download": {
+      "post": {
+        "summary": "Получение подписанной версии по доказательству действующей установки",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Запрос отклонён"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignedRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -873,8 +1012,7 @@
           "message": {
             "type": "string"
           }
-        },
-        "required": []
+        }
       },
       "Command": {
         "type": "object",

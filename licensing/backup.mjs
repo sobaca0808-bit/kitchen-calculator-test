@@ -8,14 +8,14 @@ function seal(obj,password,purpose){
   need(typeof password==='string'&&password.length>=16,400,'PASSPHRASE');
   const salt=randomBytes(16),iv=randomBytes(12),key=scryptSync(password,salt,32,{N:65536,maxmem:128*1024*1024});
   const cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from('sm/1/'+purpose));
-  const data=Buffer.concat([cipher.update(JSON.stringify(obj)),cipher.final()]);key.fill(0);
+  const data=Buffer.concat([cipher.update(Buffer.isBuffer(obj)?obj:JSON.stringify(obj)),cipher.final()]);key.fill(0);
   return Buffer.concat([Buffer.from('SM01'),salt,iv,cipher.getAuthTag(),data]);
 }
-function unseal(b,password,purpose){
+function unseal(b,password,purpose,raw=false){
   need(b.subarray(0,4).toString()==='SM01');const key=scryptSync(password,b.subarray(4,20),32,{N:65536,maxmem:128*1024*1024});
   const cipher=createDecipheriv('aes-256-gcm',key,b.subarray(20,32));key.fill(0);
   cipher.setAAD(Buffer.from('sm/1/'+purpose));cipher.setAuthTag(b.subarray(32,48));
-  return JSON.parse(Buffer.concat([cipher.update(b.subarray(48)),cipher.final()]));
+  const data=Buffer.concat([cipher.update(b.subarray(48)),cipher.final()]);return raw?data:JSON.parse(data);
 }
 function inspect(file){
   const db=new DatabaseSync(file,{readOnly:true});
@@ -30,9 +30,14 @@ export function backup(s,target,dataPass,keyPass){
   const staging=mkdtempSync(join(target,'.creating-'));
   try{
     const path=join(temp,'center.sqlite');s.db.prepare('VACUUM INTO ?').run(path);
-    const snapshot=new DatabaseSync(path,{readOnly:true});let pubs;
-    try{pubs=snapshot.prepare("select * from meta where key like 'pub:%'").all()}finally{snapshot.close()}
+    const snapshot=new DatabaseSync(path,{readOnly:true});let pubs,archives;
+    try{pubs=snapshot.prepare("select * from meta where key like 'pub:%'").all();archives=snapshot.prepare('select distinct sha256,size from artifacts').all()}finally{snapshot.close()}
     const keys=Object.fromEntries(pubs.map(p=>{const kid=p.key.slice(4);return [kid,readFileSync(join(s.dir,'keys',kid+'.pem'),'utf8')]}));
+    mkdirSync(join(staging,'artifacts'),{mode:0o700});
+    for(const {sha256,size} of archives){
+      need(/^[0-9a-f]{64}$/.test(sha256));const file=readFileSync(join(s.dir,'artifacts',sha256));need(file.length===size&&digest(file)===sha256);
+      writeFileSync(join(staging,'artifacts',sha256+'.sm'),seal(file,dataPass,'archive/'+id+'/'+sha256),{mode:0o600});
+    }
     const data=readFileSync(path),config=JSON.parse(readFileSync(join(s.dir,'config.json')));
     writeFileSync(join(staging,'database.sm'),seal({id,config,sha256:digest(data),counts:inspect(path),data:data.toString('base64')},dataPass,'database'),{mode:0o600});
     writeFileSync(join(staging,'keys.sm'),seal({id,keys},keyPass,'keys'),{mode:0o600});
@@ -52,6 +57,13 @@ export function restore(source,target,environment,dataPass,keyPass){
       mkdirSync(join(stage,'keys'),{mode:0o700});for(const p of db.prepare("select * from meta where key like 'pub:%'").all()){
         const kid=p.key.slice(4);need(/^[a-f0-9-]{36}$/.test(kid));const pem=b.keys[kid],pub=createPublicKey(createPrivateKey(pem)).export({format:'jwk'});need(pub.x===JSON.parse(p.value).x);
         writeFileSync(join(stage,'keys',kid+'.pem'),pem,{mode:0o600});
+      }
+      if(db.prepare("select name from sqlite_master where name='artifacts'").get()){
+        mkdirSync(join(stage,'artifacts'),{mode:0o700});
+        for(const {sha256,size} of db.prepare('select distinct sha256,size from artifacts').iterate()){
+          need(/^[0-9a-f]{64}$/.test(sha256));const content=unseal(readFileSync(join(source,'artifacts',sha256+'.sm')),dataPass,'archive/'+a.id+'/'+sha256,true);
+          need(content.length===size&&digest(content)===sha256);writeFileSync(join(stage,'artifacts',sha256),content,{mode:0o600});
+        }
       }
       db.exec('delete from sessions; delete from challenges;');
     }finally{db.close()}

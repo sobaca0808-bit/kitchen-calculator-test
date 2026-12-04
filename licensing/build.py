@@ -54,7 +54,7 @@ if __name__ == '__main__':
     args.add_argument('--template-only',action='store_true')
     a=args.parse_args()
     sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()
-    stamp={'product':'СМ — Центр управления лицензированием','version':'0.1.0','commit':sha,'builtAt':datetime.now(timezone.utc).isoformat(),'channel':'test','api':1,'schema':1,'support':'Владелец установки / СМ помощник','changes':'Первичная выдача, автономный допуск, управление, архивирование.'}
+    stamp={'product':'СМ — Центр управления лицензированием','version':'0.1.0','commit':sha,'builtAt':datetime.now(timezone.utc).isoformat(),'channel':'test','api':1,'schema':2,'support':'Владелец установки / СМ помощник','changes':'Первичная выдача, автономный допуск, управление, архивирование.'}
     if a.template_only:
         template(a.out,stamp)
     else:

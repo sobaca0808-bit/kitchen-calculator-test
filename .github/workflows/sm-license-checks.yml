@@ -52,4 +52,5 @@ jobs:
           python licensing/build.py --runtime "$env:RUNNER_TEMP/node-win-x64-24.22.3.tgz" --node-license "$env:RUNNER_TEMP/node-license" --out "$env:RUNNER_TEMP/private-kit"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $kit = (Get-ChildItem "$env:RUNNER_TEMP/private-kit/SM-Licensing-win-x64-*.zip").FullName
-          ./licensing/windows/smoke.ps1 -Archive $kit
+          powershell.exe -NoProfile -File ./licensing/windows/smoke.ps1 -Archive $kit
+          if ($LASTEXITCODE -ne 0) { exit 1 }

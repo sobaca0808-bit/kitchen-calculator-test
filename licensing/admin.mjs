@@ -1,5 +1,5 @@
-import {scryptSync,randomBytes,timingSafeEqual} from 'node:crypto';
-import {statfsSync} from 'node:fs';
+import {scryptSync,randomBytes,timingSafeEqual,X509Certificate} from 'node:crypto';
+import {statfsSync,readFileSync} from 'node:fs';
 import {TOTP,Secret} from 'otpauth';
 import {uid,secret,digest,word,list,integer,need,DAY,transaction} from './store.mjs';
 
@@ -26,21 +26,23 @@ export function login(s,{name,password,otp}){
 }
 const queries={
  products:'select id,name,kind,status,details from products',
- licenses:"select id,owner,product,plan,kind,case when status='active' and end<=:now then 'expired' else status end status,first,end from licenses",
+ licenses:"select id,owner,product,plan,kind,case when status in ('created','active') and end<=:now then 'expired' else status end status,first,end from licenses",
  plans:'select id,product,version,policy,created from plans',
  owners:'select id,label,org,branch from owners',
  devices:'select id,license,active,created from devices',
  finance:'select * from payments',
+ quotes:'select * from quotes',
  updates:'select * from releases',
- support:'select * from tickets',
+ support:"select t.*,coalesce(p.priority,'normal') priority from tickets t left join ticket_priority p on p.ticket=t.id",
  notifications:'select * from outbox',
  notices:'select * from notices',
+ threads:'select * from replies',
  templates:'select * from templates',
  security:'select * from audit',legal:'select * from documents',
  consents:'select id,owner,document,at from consents',
 };
 export function view(s,section,user,{q='',page=1,period=30,sort='',direction='asc'}={}){
-  if(user.role==='support')need(['dashboard','support','owners','licenses','devices'].includes(section),403,'ROLE');
+  if(user.role==='support')need(['dashboard','support','owners','licenses','devices','threads'].includes(section),403,'ROLE');
   if(section==='dashboard'){
     const now=s.clock(),from=now-integer(Number(period),1,3650)*DAY;
     const rows=['products','owners','devices','licenses','tickets','payments'].filter(name=>user.role!=='support'||!['payments','products'].includes(name)).map(name=>({name,count:s.first('select count(*) n from '+name).n}));
@@ -49,11 +51,22 @@ export function view(s,section,user,{q='',page=1,period=30,sort='',direction='as
       {name:'newTickets',count:s.first('select count(*) n from tickets where at>=?',from).n},
       {name:'expiring',count:s.first("select count(*) n from licenses where status='active' and end>? and end<=?",now,now+7*DAY).n});
     for(const state of ['created','active','expired','suspended','revoked']){
-      const n=s.first("select count(*) n from licenses where (case when status='active' and end<=? then 'expired' else status end)=?",now,state).n;
+      const n=s.first("select count(*) n from licenses where (case when status in ('created','active') and end<=? then 'expired' else status end)=?",now,state).n;
       rows.push({name:state,count:n});
     }return rows;
   }
-  if(section==='server')return [{database:s.first('pragma quick_check').quick_check,environment:s.environment,schema:1,pending:s.first("select count(*) n from outbox where status='pending'").n,freeMiB:Math.floor(statfsSync(s.dir).bavail*statfsSync(s.dir).bsize/1048576),lastBackup:s.first("select value from meta where key='backupAt'")?.value||null}];
+  if(section==='server'){
+    const disk=statfsSync(s.dir),freeMiB=Math.floor(disk.bavail*disk.bsize/1048576);
+    let certificate='TLS завершается вне центра. Публичный сертификат не задан.';
+    if(process.env.SM_PUBLIC_CERT){
+      try{const cert=new X509Certificate(readFileSync(process.env.SM_PUBLIC_CERT)),days=Math.floor((Date.parse(cert.validTo)-s.clock())/DAY);certificate=days<0?'Срок сертификата истёк':days+' дн. до окончания · '+cert.validTo}
+      catch{certificate='Файл публичного сертификата недоступен или имеет неверный формат.'}
+    }
+    return [{database:s.first('pragma quick_check').quick_check,environment:s.environment,schema:s.first('pragma user_version').user_version,
+      pending:s.first("select count(*) n from outbox where status='pending'").n,failed:s.first("select count(*) n from outbox where status='failed'").n,
+      loginFailures:s.first("select count(*) n from audit where action='login.failed' and at>?",s.clock()-DAY).n,
+      freeMiB,diskWarning:freeMiB<1024?'Доступно менее 1 ГиБ':'Достаточно для работы',certificate,lastBackup:s.first("select value from meta where key='backupAt'")?.value||null}];
+  }
   need(Object.hasOwn(queries,section),404);const sql=queries[section],params=sql.includes(':now')?{now:s.clock()}:{};
   // Columns originate exclusively from these fixed queries.
   const columns=s.db.prepare(sql).columns().map(c=>c.name);
@@ -76,14 +89,16 @@ export function savePayment(s,p){
 }
 export function command(s,user,input){
   const {action,payload:p={},requestId,reason,password}=input;
-  need(user.role==='owner'||(user.role==='support'&&action==='answer'),403,'ROLE');
+  need(user.role==='owner'||(user.role==='support'&&['answer','priority'].includes(action)),403,'ROLE');
   word(reason,250);word(requestId,100);need(passwordOK(s.first('select * from admins where id=?',user.id),password),403,'CONFIRM');
   return transaction(s.db,()=>{
     const fp=digest(JSON.stringify([action,p,reason])),old=s.first('select * from commands where id=?',requestId);
     if(old){need(old.actor===user.id&&old.fingerprint===fp,409,'DUPLICATE');return JSON.parse(old.result)}
     let result={ok:true};
     switch(action){
-    case 'product':s.product(p.id,p.name,p.kind,{description:String(p.description||'').slice(0,500),support:String(p.support||'').slice(0,220),platform:String(p.platform||'PWA').slice(0,80),editions:list(p.editions||[]),modules:list(p.modules||[])});break;
+    case 'product':{
+      need(!p.logo||typeof p.logo==='string'&&p.logo.length<=24000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(p.logo));
+      s.product(p.id,p.name,p.kind,{description:String(p.description||'').slice(0,500),support:String(p.support||'').slice(0,220),platform:String(p.platform||'PWA').slice(0,80),editions:list(p.editions||[]),modules:list(p.modules||[]),logo:p.logo||''});break;}
     case 'plan':result={id:s.plan(p.product,p)};break;
     case 'publish':{
       need(s.first('select id from plans where product=?',p.product),409,'PLAN');
@@ -93,7 +108,8 @@ export function command(s,user,input){
     case 'archive':need(s.run("update products set status='archived' where id=?",word(p.product)).changes,404);break;
     case 'owner':result=s.owner(p.label,p.org||uid(),p.branch||uid());break;
     case 'issue':{
-      result={id:s.issue(word(p.owner),word(p.product),p.kind,p.end||null)};break;
+      if(p.expectedPlan)need(s.quote(p.product,p.promo).plan===p.expectedPlan,409,'PLAN_CHANGED');
+      result={id:s.issue(word(p.owner),word(p.product),p.kind,p.end||null,p.promo)};break;
     }
     case 'licenses':{
       need(Array.isArray(p.ids)&&p.ids.length>0&&p.ids.length<=200);const ids=[...new Set(p.ids)];
@@ -113,12 +129,18 @@ export function command(s,user,input){
     case 'detach':need(s.run('update devices set active=0 where id=? and active=1',word(p.device)).changes,409,'DEVICE');break;
     case 'payment':result=savePayment(s,p);break;
     case 'release':{
-      const url=new URL(word(p.url,1000));need(url.protocol==='https:'&&!url.username&&!url.password);
+      let url=null;
+      if(p.url){const external=new URL(word(p.url,1000));need(external.protocol==='https:'&&!external.username&&!external.password);url=external.href}
+      else{need(s.first('select 1 from artifacts where product=? and sha256=?',p.product,p.sha256),409,'ARCHIVE')}
       need(['test','stable'].includes(p.channel)&&/^[a-f0-9]{64}$/.test(p.sha256));const id=uid();
-      const manifest=s.signed('release',{id,product:p.product,version:word(p.version),channel:p.channel,url:url.href,sha256:p.sha256,notes:word(p.notes,1000),rollout:integer(p.rollout??100,0,100),api:1});
+      const manifest=s.signed('release',{id,product:p.product,version:word(p.version),channel:p.channel,url,sha256:p.sha256,notes:word(p.notes,1000),rollout:integer(p.rollout??100,0,100),api:1});
+      s.run('delete from published_files where product=? and channel=?',p.product,p.channel);
+      if(!url)s.run('insert into published_files values(?,?,?,?)',p.product,p.sha256,p.channel,p.rollout??100);
       s.run('insert into releases values(?,?,?,?,?)',id,word(p.product),p.channel,manifest,s.clock());break;
     }
-    case 'answer':need(s.run("update tickets set status='answered',answer=? where id=?",word(p.answer,2000),word(p.id)).changes,404);break;
+    case 'answer':need(s.run("update tickets set status='answered',answer=? where id=?",word(p.answer,2000),word(p.id)).changes,404);s.run('insert into replies values(?,?,?,?)',uid(),p.id,p.answer,s.clock());break;
+    case 'priority':need(['low','normal','high'].includes(p.priority));s.run('insert or replace into ticket_priority values(?,?)',word(p.id),p.priority);break;
+    case 'retry':need(s.run("update outbox set status='pending',next=?,attempts=0 where id=? and status='failed'",s.clock(),word(p.id)).changes,409);break;
     case 'template':s.run('insert or replace into templates values(?,?)',word(p.id,60),word(p.text,1000));break;
     case 'document':s.run('insert into documents values(?,?,?,?,?,?)',uid(),word(p.product),word(p.title),word(p.version),word(p.body,16000),integer(p.effective,0,8640000000000000));break;
     case 'admin':result=addAdmin(s,word(p.name),word(p.newPassword),word(p.role));break;
