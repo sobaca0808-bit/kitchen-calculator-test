@@ -42,7 +42,12 @@ pragma user_version=1;`;
 export function openStore(directory,environment,{create=false,clock=Date.now}={}){
   need(['test','production'].includes(environment));const dir=resolve(directory),file=join(dir,'center.sqlite');
   mkdirSync(dir,{recursive:true,mode:0o700});need(create?!existsSync(file):existsSync(file),409,'STORE_STATE');
-  const db=new DatabaseSync(file);db.exec('pragma foreign_keys=on; pragma journal_mode=WAL; pragma busy_timeout=3000; pragma synchronous=FULL;');
+  const db=new DatabaseSync(file);
+  try{return initializeStore(db,dir,environment,create,clock)}
+  catch(error){db.close();throw error}
+}
+function initializeStore(db,dir,environment,create,clock){
+  db.exec('pragma foreign_keys=on; pragma journal_mode=WAL; pragma busy_timeout=3000; pragma synchronous=FULL;');
   if(create)transaction(db,()=>{db.exec(schema);db.prepare('insert into meta values(?,?)').run('environment',environment)});
   need([1,2].includes(db.prepare('pragma user_version').get().user_version) && db.prepare("select value from meta where key='environment'").get()?.value===environment,409,'ENVIRONMENT');
   if(db.prepare('pragma user_version').get().user_version===1)transaction(db,()=>{
