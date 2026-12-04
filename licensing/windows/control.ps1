@@ -5,7 +5,7 @@ if (!$env:SM_ENV) {$env:SM_ENV="test"}
 if ($env:SM_ENV -notin @("production","test")) {throw "Unknown environment"}
 if (!$env:SM_DATA) {$env:SM_DATA=Join-Path $env:LOCALAPPDATA ("SintezMery\Licensing\"+$env:SM_ENV)}
 $node=Join-Path $root "node.exe"; $task="SM-Licensing-"+$env:SM_ENV
-function Cli([string[]]$Arguments){ & $node "$root\cli.mjs" @Arguments; if ($LASTEXITCODE -ne 0){throw "Operation failed ($LASTEXITCODE)"} }
+function Invoke-SmLicensingCli([string[]]$Arguments){ & $node "$root\cli.mjs" @Arguments; if ($LASTEXITCODE -ne 0){throw "Operation failed ($LASTEXITCODE)"} }
 function PrivateDir($path){
   New-Item -ItemType Directory -Force $path | Out-Null
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -21,14 +21,14 @@ $pidFile=Join-Path $env:SM_DATA "service.pid"
 switch ($Action){
   "setup" {
     PrivateDir $env:SM_DATA
-    if (!(Test-Path "$env:SM_DATA\config.json")){Cli @("init")}
-    Cli @("provision")
+    if (!(Test-Path "$env:SM_DATA\config.json")){Invoke-SmLicensingCli @("init")}
+    Invoke-SmLicensingCli @("provision")
     Write-Host "Setup finished. Keep the password and MFA recovery codes separately. Run START.cmd."
   }
   "start" {
     $conf=Get-Content "$env:SM_DATA\config.json" -Raw | ConvertFrom-Json
     $existing=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $conf.adminPort -State Listen -ErrorAction SilentlyContinue
-    if ($existing){Cli @("health");return}
+    if ($existing){Invoke-SmLicensingCli @("health");return}
     $p=Start-Process $node -ArgumentList ('"'+$root+'\server.mjs"') -WorkingDirectory $root -WindowStyle Hidden -PassThru
     try {
       $ready=$false
@@ -50,18 +50,18 @@ switch ($Action){
     Write-Host $target
     Get-FileHash $target -Algorithm SHA256
   }
-  "health" {Cli @("health")}
+  "health" {Invoke-SmLicensingCli @("health")}
   "autostart" {
     if($env:SM_ENV -ne 'test' -or $env:SM_DATA -ne (Join-Path $env:LOCALAPPDATA "SintezMery\Licensing\test")){throw "Configure a dedicated scheduled task for a custom environment"}
     Register-ScheduledTask -TaskName $task -Action (ScheduledAction "start") -Trigger (New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)) -Description "SM local licensing at user sign-in"
   }
-  "backup" {$target=Read-Host "Backup directory";$env:SM_BACKUP_PASSWORD=SecretPlain (Read-Host "Database passphrase (16+ characters)" -AsSecureString);$env:SM_KEY_PASSWORD=SecretPlain (Read-Host "Separate keys passphrase (16+ characters)" -AsSecureString);Cli @("backup",$target)}
-  "restore" {$source=Read-Host "Backup directory containing database.sm and keys.sm";$env:SM_BACKUP_PASSWORD=SecretPlain (Read-Host "Database passphrase" -AsSecureString);$env:SM_KEY_PASSWORD=SecretPlain (Read-Host "Keys passphrase" -AsSecureString);Cli @("restore",$source);Cli @("provision")}
+  "backup" {$target=Read-Host "Backup directory";$env:SM_BACKUP_PASSWORD=SecretPlain (Read-Host "Database passphrase (16+ characters)" -AsSecureString);$env:SM_KEY_PASSWORD=SecretPlain (Read-Host "Separate keys passphrase (16+ characters)" -AsSecureString);Invoke-SmLicensingCli @("backup",$target)}
+  "restore" {$source=Read-Host "Backup directory containing database.sm and keys.sm";$env:SM_BACKUP_PASSWORD=SecretPlain (Read-Host "Database passphrase" -AsSecureString);$env:SM_KEY_PASSWORD=SecretPlain (Read-Host "Keys passphrase" -AsSecureString);Invoke-SmLicensingCli @("restore",$source);Invoke-SmLicensingCli @("provision")}
   "schedule" {
     if ($env:SM_ENV -ne 'test' -or $env:SM_DATA -ne (Join-Path $env:LOCALAPPDATA "SintezMery\Licensing\test")){throw "Configure a dedicated scheduled task for a custom environment"}
     $target=Read-Host "External backup directory";if(![IO.Path]::IsPathRooted($target)){throw "Absolute path required"}
     @{target=$target;db=(Read-Host "Database passphrase (16+)" -AsSecureString | ConvertFrom-SecureString);keys=(Read-Host "Separate keys passphrase (16+)" -AsSecureString | ConvertFrom-SecureString)} | ConvertTo-Json | Set-Content "$env:SM_DATA\schedule.json"
     Register-ScheduledTask -TaskName ($task+"-backup") -Action (ScheduledAction "nightly") -Trigger (New-ScheduledTaskTrigger -Daily -At 2am)
   }
-  "nightly" {$opt=Get-Content "$env:SM_DATA\schedule.json" -Raw | ConvertFrom-Json;$env:SM_BACKUP_PASSWORD=SecretPlain (ConvertTo-SecureString $opt.db);$env:SM_KEY_PASSWORD=SecretPlain (ConvertTo-SecureString $opt.keys);Cli @("backup",$opt.target)}
+  "nightly" {$opt=Get-Content "$env:SM_DATA\schedule.json" -Raw | ConvertFrom-Json;$env:SM_BACKUP_PASSWORD=SecretPlain (ConvertTo-SecureString $opt.db);$env:SM_KEY_PASSWORD=SecretPlain (ConvertTo-SecureString $opt.keys);Invoke-SmLicensingCli @("backup",$opt.target)}
 }
