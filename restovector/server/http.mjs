@@ -25,6 +25,9 @@ import { grants, mutate, read } from './admin.mjs';
 import { postWarehouse, stockView } from './stock.mjs';
 import { snapshot, prune } from './copies.mjs';
 
+import { trialModules } from './trial-setup.mjs';
+import { trialView, postTrial } from './trial.mjs';
+
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -279,6 +282,8 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       }
       if (!Object.hasOwn(modules, action)) problem(404, 'Раздел отсутствует.');
       allowed(a, action);
+      const trial = Object.hasOwn(trialModules, action);
+      if (trial && !write) return send({...trialView(db, action, a), revision:revision()});
       if (action === 'warehouse' || action === 'kitchen') {
         if (!write) {
           const result = stockView(db, action, u.searchParams);
@@ -340,14 +345,14 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
         if (duplicate) return replay(duplicate);
         if (db.prepare('SELECT held FROM recovery_gate').get().held && action !== 'backups')
           problem(423, 'После восстановления запись заблокирована до сверки операций и отключения прежнего узла.');
-        if (b.revision !== revision()) problem(409, 'Данные изменились. Обновите форму.');
+        if (!trial && b.revision !== revision()) problem(409, 'Данные изменились. Обновите форму.');
         let result;
         if (action === 'backups') {
           // Actual file copied outside a database write transaction below.
           return null;
         }
         result =
-          action === 'warehouse'
+          trial ? postTrial(db, action, b, fresh) : action === 'warehouse'
             ? postWarehouse(db, b, fresh)
             : mutate(db, action, b, fresh, hash, dk, clientVersion);
         db.exec('UPDATE servers SET revision=revision+1');
