@@ -1,0 +1,47 @@
+{
+  "node": "v24.22.3",
+  "os": "Linux 6.18.57",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "serverReadyMs": 12.7,
+  "runs": [
+    {
+      "clients": 5,
+      "reads": 50,
+      "wallMs": 42.4,
+      "loginMs": {
+        "median": 75.08,
+        "p95": 104.15
+      },
+      "apiMs": {
+        "median": 3.58,
+        "p95": 7.15
+      }
+    },
+    {
+      "clients": 10,
+      "reads": 100,
+      "wallMs": 67.2,
+      "loginMs": {
+        "median": 75.16,
+        "p95": 77.52
+      },
+      "apiMs": {
+        "median": 5.62,
+        "p95": 11.68
+      }
+    },
+    {
+      "clients": 25,
+      "reads": 250,
+      "wallMs": 177.1,
+      "loginMs": {
+        "median": 73.57,
+        "p95": 82.64
+      },
+      "apiMs": {
+        "median": 9.39,
+        "p95": 52.2
+      }
+    }
+  ]
+}

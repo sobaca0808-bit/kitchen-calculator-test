@@ -1,0 +1,279 @@
+{
+  "id": "restovector",
+  "name": "РестоВектор",
+  "adapter": "restovector-v1",
+  "nodeMajor": 24,
+  "entry": "server/start.mjs",
+  "health": "/api/v1/status",
+  "releases": {
+    "0.1.0": {
+      "sha256": "a67c10a21721eaec4757cecdf7f072f46b76c3a68853a388ebb8ac6feb224b1d",
+      "files": {
+        "server/admin.mjs": [
+          7939,
+          "2a30f7301de0619d2942520b1470e1094c1c2edf75419ab57c5b13b6d8700d29"
+        ],
+        "server/copies.mjs": [
+          4994,
+          "6eff3d0a48be959b6bd2b714620eb57c25d427c9027a208792d0463fef21e1cd"
+        ],
+        "server/db.mjs": [
+          5728,
+          "27991c8695865a247c80b5c72f0dbaed87654b483bdfa5c26d4f2a1407008ed4"
+        ],
+        "server/http.mjs": [
+          15264,
+          "343889e3c9b5152529319f9e894ad72d9dc74979cde9a6d325de65cfab939626"
+        ],
+        "server/schema.sql": [
+          2374,
+          "63426458d4c9210cd634a8205061ff72fd8369acf44ee9b3366b0fa6f9d37bdc"
+        ],
+        "server/start.mjs": [
+          7141,
+          "a40b81e95c033147eb2f647be37f8c0078177d096589887c906e729032a33154"
+        ],
+        "dist/assets/Admin-CHzvYWF_.js": [
+          10070,
+          "fb525f2a9e635574e64660be2d0c4b55d3969dd5d2b3daa73a457693dbc92c09"
+        ],
+        "dist/assets/index-Lgyufc9D.css": [
+          2495,
+          "00d5dd80f33a51b802b52185a82cb42299bd00242b23e9e822f4e055303c4d56"
+        ],
+        "dist/assets/index-NLvkHkqv.js": [
+          80602,
+          "ae1730bf67de40c8cb7e30830dfbb2c949762d5e11f63c7519e80e7ab7370f4f"
+        ],
+        "dist/icon-192.png": [
+          63300,
+          "1ee7e721dd680db3e4f78ea29b830c15f6ed9a0dbad5cf86e45e34a3554b6d32"
+        ],
+        "dist/icon-512.png": [
+          359604,
+          "9e9a5932e403161b4dde97c00b554ade7025f88c22fcea335f83a12d764d7a87"
+        ],
+        "dist/index.html": [
+          536,
+          "cc721a86d895e04170150770120631befb01f6e2c76119b5e18ccfe21af2490b"
+        ],
+        "dist/manifest.webmanifest": [
+          354,
+          "1a43e58707ba1397f44c77d8c3979a2710a95200f433503d262667aafc78f908"
+        ],
+        "dist/sw.js": [
+          862,
+          "4018d21a79db2cd59b91ed544a4028dabac052c08fa9bd9036f4ab4f6d3b7e44"
+        ],
+        "docs/architecture.md": [
+          4897,
+          "80ff9885d44905b1569caae41767652a65856c16ce5c45b7f026021a7a89e022"
+        ],
+        "docs/benchmark-repeat.json": [
+          795,
+          "3fa70431afeeafdd360ea097a426c690b67a6d4c11d3b4f540b5ed0a170c968a"
+        ],
+        "docs/benchmark.json": [
+          793,
+          "91521410e42edc2e7e00be4f4a384ad22d444436f235d72f759cb0e381bf553c"
+        ],
+        "docs/protocol.md": [
+          14237,
+          "437171cb4571563cf3898e23461c4c09e45c9bc22e9002c86c076196f924442d"
+        ],
+        "docs/screens/audit-mobile.png": [
+          114799,
+          "3fd8a86587011c5f6521c7ed5d476144fd91de789d42d6e3943374b04e8e02ab"
+        ],
+        "docs/screens/home-mobile.png": [
+          89503,
+          "887ae831f887a8794aee369a43abc3c9cfcd343c83e7f17adb6349abc251123a"
+        ],
+        "docs/screens/setup-desktop.png": [
+          197093,
+          "4870ca151f838a0ab847d681fc0078d45b93e98439a402b800f7c622196336cf"
+        ],
+        "docs/screens/stations-desktop.png": [
+          234654,
+          "2db1707c0bb4bce5c9072e716c75bdb43a2f439a09eec4ef2fc04b2f07276e3f"
+        ],
+        "docs/testing.md": [
+          16428,
+          "488ad89c6ac4981adc70dcf13e7fcc37828002a632cf1e4ce7eeb9756c886ac2"
+        ],
+        "README.md": [
+          12827,
+          "1f0e1e8c0912fa6d7fc00f2bb65e6bee0e8d61d29b2cbe4de624a8d52b993d50"
+        ],
+        "start-windows.cmd": [
+          68,
+          "268fff120eadb3c6347a8880e1d6d566c863d0e80a1e00efed2167db1706f03f"
+        ]
+      },
+      "schema": 1
+    },
+    "0.2.0": {
+      "sha256": "d7ed0abc5f4b7a6ff0240eecacc350c905a3868b7d3b475a9415d64be9554eaf",
+      "files": {
+        "server/admin.mjs": [
+          8307,
+          "59442d4aa0c8accbde2ab57c325ee2a2fcae9882cd000880481371b9c22b0d7f"
+        ],
+        "server/checksum.mjs": [
+          368,
+          "53c8bba932416ebbb5a47aa299f9bcb51f0d9af722a2aeb738cf9aebca484600"
+        ],
+        "server/copies.mjs": [
+          5157,
+          "cca640ec47ef88cee8204f6709375bdc4a675a3e85da461a5926ab9d8e8cc47c"
+        ],
+        "server/db.mjs": [
+          6374,
+          "10fe0e69f096132963900fa4374581b0114b60e74387e9083a830a6676d5a3d0"
+        ],
+        "server/http.mjs": [
+          15941,
+          "5b06369df695e2051c4a89af678e77a820dc481253e2751db15b8fe52f04c35d"
+        ],
+        "server/schema.sql": [
+          2374,
+          "63426458d4c9210cd634a8205061ff72fd8369acf44ee9b3366b0fa6f9d37bdc"
+        ],
+        "server/serve-cookbook.mjs": [
+          1767,
+          "505998042bdd6ba18744c185bc4d8a294f7d0df0bc08e079ec5c891866a8210b"
+        ],
+        "server/start.mjs": [
+          7425,
+          "de2806611a14ea08114c25f9ab4a78dd2a54e3710d65d80e3e6340e31c736797"
+        ],
+        "server/stock-setup.mjs": [
+          1868,
+          "b930e451f3512f201f25dfb37dea5778a1a60247fa0582cd8ccb97ad5d2cdba0"
+        ],
+        "server/stock.mjs": [
+          9525,
+          "d2583bce7df846b7abcf65940afc9bed5a46e889846100436121491ec6dd6a2b"
+        ],
+        "server/stock.sql": [
+          1161,
+          "8a8eaf8bb425c07c5e7c49b58dabc74b50a1ab56146590adca5e5c4660e44b51"
+        ],
+        "dist/assets/Admin-CYB_jaN6.js": [
+          10298,
+          "784e1fd837017758ce01c9169f5c979799a113833061c746b7f4a90d115f7b5b"
+        ],
+        "dist/assets/Stock-H8H98puj.css": [
+          184,
+          "6a45738bbc3591259a1bc85cc9dbe1ce9700a3c03cb6e5b69d9324df0c0a2efc"
+        ],
+        "dist/assets/Stock-cdI_iw9k.js": [
+          8875,
+          "68f6ba1f82c827810d8b4b52d46a605be263c872def891a393b17a8f5f10d14c"
+        ],
+        "dist/assets/index-BMB4JGiI.js": [
+          81273,
+          "1bee5ef88b8590c90203648f24bc5f1d8478d4d50fdc99ed795f908124b8c860"
+        ],
+        "dist/assets/index-Lgyufc9D.css": [
+          2495,
+          "00d5dd80f33a51b802b52185a82cb42299bd00242b23e9e822f4e055303c4d56"
+        ],
+        "dist/icon-192.png": [
+          63300,
+          "1ee7e721dd680db3e4f78ea29b830c15f6ed9a0dbad5cf86e45e34a3554b6d32"
+        ],
+        "dist/icon-512.png": [
+          359604,
+          "9e9a5932e403161b4dde97c00b554ade7025f88c22fcea335f83a12d764d7a87"
+        ],
+        "dist/index.html": [
+          536,
+          "6d12405855ae6c2c5fa82db7cb5319f0687e646ed2bc8ac23b81e55ff0e9bfeb"
+        ],
+        "dist/manifest.webmanifest": [
+          354,
+          "1a43e58707ba1397f44c77d8c3979a2710a95200f433503d262667aafc78f908"
+        ],
+        "dist/sw.js": [
+          919,
+          "90f2ee5463ef096a5c288a1d26d6b92309744d3e477b7fb2ae4697d7c76b46ea"
+        ],
+        "docs/architecture.md": [
+          4897,
+          "80ff9885d44905b1569caae41767652a65856c16ce5c45b7f026021a7a89e022"
+        ],
+        "docs/benchmark-repeat.json": [
+          795,
+          "3fa70431afeeafdd360ea097a426c690b67a6d4c11d3b4f540b5ed0a170c968a"
+        ],
+        "docs/benchmark.json": [
+          793,
+          "91521410e42edc2e7e00be4f4a384ad22d444436f235d72f759cb0e381bf553c"
+        ],
+        "docs/protocol.md": [
+          14650,
+          "5d556bcbe9514679dcda28419138f4b2548a3565d69a5e707c5dadbaa8d8d100"
+        ],
+        "docs/screens/audit-mobile.png": [
+          114799,
+          "3fd8a86587011c5f6521c7ed5d476144fd91de789d42d6e3943374b04e8e02ab"
+        ],
+        "docs/screens/home-mobile.png": [
+          89503,
+          "887ae831f887a8794aee369a43abc3c9cfcd343c83e7f17adb6349abc251123a"
+        ],
+        "docs/screens/setup-desktop.png": [
+          197093,
+          "4870ca151f838a0ab847d681fc0078d45b93e98439a402b800f7c622196336cf"
+        ],
+        "docs/screens/stations-desktop.png": [
+          234654,
+          "2db1707c0bb4bce5c9072e716c75bdb43a2f439a09eec4ef2fc04b2f07276e3f"
+        ],
+        "docs/stock.md": [
+          13444,
+          "d2adf024e8a5f0c7f0a071a849f53ca891dccfb208a8873f6267cdd27a93c4b9"
+        ],
+        "docs/testing.md": [
+          16428,
+          "488ad89c6ac4981adc70dcf13e7fcc37828002a632cf1e4ce7eeb9756c886ac2"
+        ],
+        "README.md": [
+          12962,
+          "2313351858e03cc794493f9204c85e61d3f1bbf7450c01ffa4997b034605f5d4"
+        ],
+        "start-windows.cmd": [
+          68,
+          "268fff120eadb3c6347a8880e1d6d566c863d0e80a1e00efed2167db1706f03f"
+        ]
+      },
+      "schema": 2
+    }
+  },
+  "format": 1,
+  "platform": "win32-x64",
+  "environment": [
+    "RV_DATA",
+    "RV_BACKUPS",
+    "RV_ORIGIN",
+    "RV_BIND",
+    "RV_CERT",
+    "RV_KEY"
+  ],
+  "stop": "product-SIGTERM",
+  "update": "offline-migrate-and-health",
+  "operations": [
+    "install",
+    "adopt",
+    "update",
+    "start",
+    "stop",
+    "restart",
+    "diagnose",
+    "backup",
+    "restore",
+    "import",
+    "export"
+  ]
+}

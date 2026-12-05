@@ -1,0 +1,14 @@
+{
+  "name": "restovector-local",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "build": "vite build && node client/cache-build.mjs",
+    "start": "node server/start.mjs",
+    "test": "node --test tests/core.test.mjs tests/stock.test.mjs tests/lifecycle.test.mjs"
+  }
+}
