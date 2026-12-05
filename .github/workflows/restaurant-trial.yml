@@ -1,0 +1,48 @@
+name: Restaurant trial
+on:
+  push:
+    branches: [integration/restaurant-trial-1.0]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build
+        shell: bash
+      - run: npm --prefix restovector run build
+      - run: npm --prefix restovector test
+      - run: node restovector/tests/trial-load.mjs
+      - name: Build and verify Windows trial ZIP
+        shell: pwsh
+        run: |
+          npm pack node-win-x64@24.22.3 --pack-destination "$env:RUNNER_TEMP" --silent
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE' -OutFile "$env:RUNNER_TEMP/node-license"
+          python restaurant-kit/package.py --runtime "$env:RUNNER_TEMP/node-win-x64-24.22.3.tgz" --node-license "$env:RUNNER_TEMP/node-license" --out output
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive (Get-ChildItem output/*.zip).FullName "$env:RUNNER_TEMP/restaurant-kit"
+          cd "$env:RUNNER_TEMP/restaurant-kit"
+          $env:RV_DATA = "$env:RUNNER_TEMP/restaurant-demo"
+          .\node.exe server/start.mjs trial-demo
+          if ($LASTEXITCODE) { exit 1 }
+          .\node.exe server/start.mjs backup
+          if ($LASTEXITCODE) { exit 1 }
+          .\node.exe server/start.mjs list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SM-Restaurant-Trial-win-x64
+          path: output/

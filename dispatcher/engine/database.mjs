@@ -30,7 +30,7 @@ export function inspect(file, deep = false) {
   const db = new DatabaseSync(clean(file), { readOnly: true });
   try {
     const schema = db.prepare('PRAGMA user_version').get().user_version;
-    need([1, 2, 3].includes(schema), 'Неизвестная схема базы.');
+    need([1, 2, 3, 4].includes(schema), 'Неизвестная схема базы.');
     if (deep)
       need(
         db.prepare('PRAGMA integrity_check').get().integrity_check === 'ok' &&
@@ -127,12 +127,13 @@ export function recoverDB(dir, data, revoke = false) {
     tmp = f + '.' + randomUUID() + '.tmp';
   space(data, fs.statSync(path.join(dir, 'copy.sqlite')).size);
   fs.copyFileSync(path.join(dir, 'copy.sqlite'), tmp);
-  if (revoke) {
+  if (revoke || inspect(tmp).schema >= 3) {
     const db = new DatabaseSync(tmp);
     try {
-      db.exec(
-        'BEGIN; DELETE FROM sessions; DELETE FROM attempts; UPDATE devices SET active=0; COMMIT;',
-      );
+      db.exec('BEGIN');
+      if (revoke) db.exec('DELETE FROM sessions; DELETE FROM attempts; UPDATE devices SET active=0');
+      if (db.prepare('PRAGMA user_version').get().user_version >= 3) db.exec('UPDATE recovery_gate SET held=1');
+      db.exec('COMMIT');
     } finally {
       db.close();
     }

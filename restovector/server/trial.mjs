@@ -6,7 +6,7 @@ function integer(value, min = 0, max = limit) {
     problem(400, 'Проверьте количество, цену и единицы измерения.');
   return value;
 }
-const currentMenu = `SELECT r.id,r.recipe,r.version,r.name,r.zone,r.price FROM recipe_versions r
+const currentMenu = `SELECT r.id,r.recipe,r.version,r.name,r.zone,r.price,EXISTS(SELECT 1 FROM prep_versions pv WHERE pv.version_id=r.id) prep FROM recipe_versions r
  WHERE r.version=(SELECT max(s.version) FROM recipe_versions s WHERE s.recipe=r.recipe)
  ORDER BY r.name,r.recipe`;
 const openItems = `SELECT i.id,i.sale,i.servings,i.comment,i.state,r.name,r.zone,r.price,o.table_name,o.version
@@ -18,14 +18,14 @@ export function trialView(db, page, actor) {
     coalesce(sum(cash+card-cost),0) gross FROM test_payments`).get();
   if (page === 'recipes') return {menu:db.prepare(currentMenu).all(),
     products:db.prepare('SELECT id,name,unit,combined FROM stock_products ORDER BY name').all()};
-  if (page === 'production') return {items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
+  if (page === 'production') return {preparations:db.prepare(currentMenu).all().filter(r=>r.prep).map(({price,...item})=>item),items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
     r.zone,r.name,o.table_name,o.version,p.state printing FROM order_items i
     JOIN recipe_versions r ON r.id=i.recipe_version JOIN dining_orders o ON o.id=i.sale
     JOIN print_jobs p ON p.id=i.id WHERE o.state='open' AND i.state IN ('sent','ready') ORDER BY i.rowid`).all()};
   const own = page === 'floor' && !actor.owner;
   return {orders:db.prepare("SELECT * FROM dining_orders WHERE state='open'" + (own?' AND employee=?':'') + ' ORDER BY rowid').all(...(own?[actor.employee]:[])),
     items:db.prepare(openItems+(own?' AND o.employee=?':'')+' ORDER BY i.rowid').all(...(own?[actor.employee]:[])),
-    menu:page==='floor'?db.prepare(currentMenu).all():[]};
+    tables:db.prepare('SELECT * FROM dining_tables ORDER BY hall,name').all(),menu:page==='floor'?db.prepare(currentMenu).all().filter(r=>!r.prep):[]};
 }
 function publish(db,b,a) {
   const recipe=label(b.recipe,200), zone=label(b.zone), name=label(b.name,300);
@@ -47,8 +47,48 @@ function publish(db,b,a) {
   if (b.previous!==prior) problem(409,'Техкарта изменилась. Сверьте опубликованную версию.');
   const key=id();
   db.prepare('INSERT INTO recipe_versions VALUES(?,?,?,?,?,?,?,?,?)').run(key,recipe,prior+1,name,zone,integer(b.price),JSON.stringify(inputs),a.employee,now());
+  const prep=b.kind==='prep';
+  if(prior) {
+    const old=db.prepare('SELECT EXISTS(SELECT 1 FROM prep_versions WHERE version_id=id) prep FROM recipe_versions WHERE recipe=? AND version=?').get(recipe,prior);
+    if(Boolean(old.prep)!==prep) problem(409,'Нельзя сменить тип опубликованной карты.');
+  }
+  if(prep) {
+    if(inputs.some(i=>i.id===recipe))problem(400,'Полуфабрикат не может быть собственным сырьём.');
+    if(!prior) {
+      if(db.prepare('SELECT 1 FROM stock_products WHERE id=? OR name=?').get(recipe,name))
+        problem(409,'Код или название полуфабриката уже используется складом.');
+      db.prepare("INSERT INTO stock_products VALUES(?,?,'g',0)").run(recipe,name);
+    }
+    db.prepare('INSERT INTO prep_versions VALUES(?,?)').run(key,recipe);
+  }
   log(db,'Публикация техкарты',a,key);
   return {id:key,version:prior+1};
+}
+function consume(db,line,scale) {
+    const quantity=integer(line.quantity*scale,1), pieces=integer(line.pieces*scale);
+    const bal=db.prepare("SELECT * FROM stock_balances WHERE place='kitchen' AND product=?").get(line.id);
+    if (!bal || bal.quantity<quantity || bal.pieces<pieces ||
+        ((bal.pieces>0 || pieces>0) && (bal.quantity===quantity)!==(bal.pieces===pieces)))
+      problem(409,'Остатка на кухне недостаточно для подтверждения продажи.');
+    const cents=Number((BigInt(bal.cents)*BigInt(quantity)+BigInt(bal.quantity)/2n)/BigInt(bal.quantity));
+    db.prepare(`UPDATE stock_balances SET quantity=quantity-?,pieces=pieces-?,cents=cents-?
+      WHERE place='kitchen' AND product=?`).run(quantity,pieces,cents,line.id);
+    return {quantity,pieces,cents};
+}
+function produce(db,b,actor) {
+  const v=db.prepare('SELECT r.*,p.product FROM recipe_versions r JOIN prep_versions p ON p.version_id=r.id WHERE r.id=?').get(label(b.recipeVersion));
+  if(!v)problem(404,'Версия полуфабриката не найдена.');
+  const batches=integer(b.batches,1,1000), output=integer(b.output,1);
+  const uses=JSON.parse(v.inputs).map(line=>({id:line.id,...consume(db,line,batches)}));
+  const cost=integer(uses.reduce((sum,row)=>sum+row.cents,0));
+  const existing=db.prepare("SELECT coalesce(sum(quantity),0) qty,coalesce(sum(cents),0) cost FROM stock_balances WHERE product=?").get(v.product);
+  integer(existing.qty+output);integer(existing.cost+cost);
+  db.prepare('INSERT INTO prep_batches VALUES(?,?,?,?,?,?)').run(b.operation,v.id,output,cost,actor.employee,now());
+  for(const row of uses)db.prepare('INSERT INTO prep_usage VALUES(?,?,?,?,?)').run(b.operation,row.id,row.quantity,row.pieces,row.cents);
+  db.prepare(`INSERT INTO stock_balances VALUES(?,'kitchen',?,0,?,0,0) ON CONFLICT(product,place)
+    DO UPDATE SET quantity=quantity+excluded.quantity,cents=cents+excluded.cents`).run(v.product,output,cost);
+  log(db,'Производство полуфабриката',actor,b.operation);
+  return {id:b.operation,output};
 }
 function closeSale(db,order,b,actor) {
   const items=db.prepare(`SELECT i.id,i.servings,i.state,r.price,r.inputs FROM order_items i JOIN recipe_versions r
@@ -59,21 +99,19 @@ function closeSale(db,order,b,actor) {
   if (cash+card!==total) problem(400,'Суммы оплаты должны совпадать с суммой заказа.');
   let cost=0;
   for (const i of items) for (const line of JSON.parse(i.inputs)) {
-    const quantity=integer(line.quantity*i.servings,1), pieces=integer(line.pieces*i.servings);
-    const bal=db.prepare("SELECT * FROM stock_balances WHERE place='kitchen' AND product=?").get(line.id);
-    if (!bal || bal.quantity<quantity || bal.pieces<pieces ||
-        ((bal.pieces>0 || pieces>0) && (bal.quantity===quantity)!==(bal.pieces===pieces)))
-      problem(409,'Остатка на кухне недостаточно для подтверждения продажи.');
-    const cents=Number((BigInt(bal.cents)*BigInt(quantity)+BigInt(bal.quantity)/2n)/BigInt(bal.quantity));
+    const {quantity,pieces,cents}=consume(db,line,i.servings);
     cost=integer(cost+cents);
-    db.prepare(`UPDATE stock_balances SET quantity=quantity-?,pieces=pieces-?,cents=cents-?
-      WHERE place='kitchen' AND product=?`).run(quantity,pieces,cents,line.id);
     db.prepare('INSERT INTO sale_usage VALUES(?,?,?,?,?)').run(i.id,line.id,quantity,pieces,cents);
   }
   db.prepare('INSERT INTO test_payments VALUES(?,?,?,?,?,?,?)').run(order.id,b.operation,cash,card,cost,now(),actor.employee);
   db.prepare("UPDATE dining_orders SET state='closed' WHERE id=?").run(order.id);
 }
 export function postTrial(db,page,b,a) {
+  if(page==='production' && b.command==='produce') return produce(db,b,a);
+  if(page==='management' && b.command==='table'){
+    db.prepare('INSERT INTO dining_tables VALUES(?,?,?,?)').run(b.operation,label(b.hall),label(b.name),integer(b.seats,1));
+    log(db,'Добавление стола',a,b.operation); return {id:b.operation};
+  }
   if(page==='recipes' && b.command==='publish') return publish(db,b,a);
   if(page==='floor' && b.command==='open') {
     const key=b.operation;
@@ -87,7 +125,7 @@ export function postTrial(db,page,b,a) {
   if (page==='floor' && !a.owner && a.employee!==order.employee) problem(403,'Заказ закреплён за другим официантом.');
   if (order.state!=='open'||b.expected!==order.version) problem(409,'Состояние заказа изменилось. Обновите список.');
   if (page==='floor' && b.command==='add') {
-    const r=db.prepare('SELECT r.id FROM recipe_versions r WHERE id=? AND version=(SELECT max(version) FROM recipe_versions WHERE recipe=r.recipe)').get(label(b.recipeVersion));
+    const r=db.prepare('SELECT r.id FROM recipe_versions r WHERE id=? AND NOT EXISTS(SELECT 1 FROM prep_versions WHERE version_id=r.id) AND version=(SELECT max(version) FROM recipe_versions WHERE recipe=r.recipe)').get(label(b.recipeVersion));
     if (!r) problem(409,'Обновите меню.');
     const key=id(), comment=b.comment?label(b.comment,500):'';
     db.prepare("INSERT INTO order_items VALUES(?,?,?,?,?,'sent')").run(key,order.id,r.id,integer(b.servings,1,1000),comment);

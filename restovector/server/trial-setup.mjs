@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 export const trialTables = ['recipe_versions', 'dining_orders', 'order_items', 'print_jobs', 'sale_usage', 'test_payments'];
+export const productionTables = ['prep_versions','prep_batches','prep_usage','dining_tables'];
 export const trialModules = {
   recipes: 'Публикация техкарт', floor: 'Зал и меню', production: 'Кухня и бар',
   register: 'Учебная касса', management: 'Итоги продаж',

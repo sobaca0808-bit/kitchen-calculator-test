@@ -81,7 +81,10 @@ async function main() {
       process.on('SIGINT', stop);
       return;
     }
-    if (command === 'backup') {
+    if (command === 'trial-demo') {
+      const {makeDemo}=await import('./trial-demo.mjs');
+      console.log('Доступы для испытаний:',await makeDemo(store));
+    } else if (command === 'backup') {
       console.log('Копия:', snapshot(store));
       prune(store);
     } else if (command === 'list')

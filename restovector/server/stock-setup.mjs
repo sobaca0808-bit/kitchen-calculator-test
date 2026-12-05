@@ -26,7 +26,7 @@ export function seedProduction(db) {
 
 // Keep the pre-migration image outside the rotating catalog, also for an unconfigured v1 database.
 export function beforeStockMigration(db, copies, previous) {
-  const dest = path.join(copies, 'before-schema3-' + randomUUID() + '.sqlite');
+  const dest = path.join(copies, 'before-migration-' + randomUUID() + '.sqlite');
   db.prepare('VACUUM INTO ?').run(dest);
   const saved = new DatabaseSync(dest, { readOnly: true });
   try {
