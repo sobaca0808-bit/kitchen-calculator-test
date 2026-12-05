@@ -307,10 +307,13 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (typeof b.operation !== 'string' || !/^[-\da-f]{36}$/.test(b.operation))
         problem(400, 'Требуется идентификатор операции.');
       const fingerprint = sign(action + JSON.stringify(b)),
-        receipt = () =>
-          db
+        receipt = () => {
+      if (db.prepare('SELECT 1 FROM receipts WHERE operation=? AND employee<>? LIMIT 1').get(b.operation, a.employee))
+        problem(409, 'Номер операции уже использован другим сотрудником.');
+          return db
             .prepare('SELECT * FROM receipts WHERE employee=? AND operation=?')
             .get(a.employee, b.operation);
+        };
       function replay(r) {
         if (r.fingerprint !== fingerprint)
           problem(409, 'Идентификатор использован для других данных.');
@@ -335,6 +338,8 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       const reply = transaction(db, () => {
         const duplicate = receipt();
         if (duplicate) return replay(duplicate);
+        if (db.prepare('SELECT held FROM recovery_gate').get().held && action !== 'backups')
+          problem(423, 'После восстановления запись заблокирована до сверки операций и отключения прежнего узла.');
         if (b.revision !== revision()) problem(409, 'Данные изменились. Обновите форму.');
         let result;
         if (action === 'backups') {

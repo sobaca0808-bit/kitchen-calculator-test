@@ -342,7 +342,7 @@ test('populated v1 migration, independently verified preimage, legacy restore, r
         ['devices'],
       );
       assert.equal(db.prepare("SELECT count(*) n FROM stations WHERE name='Склад'").get().n, 1);
-      assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
       assert.equal(
         db
           .prepare("SELECT count(*) n FROM grants WHERE role='role' AND permission='warehouse'")

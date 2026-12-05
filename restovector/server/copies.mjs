@@ -5,13 +5,14 @@ import { checksum } from './checksum.mjs';
 import { now, id, transaction, log, problem } from './db.mjs';
 
 import { seedProduction } from './stock-setup.mjs';
+import { trialTables, seedTrial } from './trial-setup.mjs';
 function verify(file, venue) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     if (
       db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      ![1, 2].includes(db.prepare('PRAGMA user_version').get().user_version) ||
+      ![1, 2, 3].includes(db.prepare('PRAGMA user_version').get().user_version) ||
       db.prepare('SELECT venue FROM servers').get()?.venue !== venue
     )
       problem(400, 'Целостность, версия или заведение копии не совпадают.');
@@ -109,16 +110,23 @@ function applySnapshot(store, file, key) {
     transaction(db, () => {
       db.exec('DELETE FROM sessions; DELETE FROM attempts');
       const stock = ['stock_products', 'stock_balances', 'stock_movements'];
+      for (const table of [...trialTables].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of [...stock].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of [...tables].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of tables)
         db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
-      if (db.prepare('PRAGMA saved.user_version').get().user_version === 2) {
+      const schema = db.prepare('PRAGMA saved.user_version').get().user_version;
+      if (schema >= 2) {
         for (const table of stock)
           db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
       } else seedProduction(db);
+      if (schema >= 3) {
+        for (const table of trialTables)
+          db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
+      } else seedTrial(db);
+      db.exec('UPDATE recovery_gate SET held=1');
       db.exec('UPDATE devices SET active=0');
-      db.prepare('UPDATE servers SET revision=?').run(rev + 1);
+      db.prepare('UPDATE servers SET revision=MAX(revision,?)+1').run(rev);
       if (prior) log(db, 'Копия перед восстановлением', {}, prior);
       log(db, 'Восстановление', {}, key);
     });

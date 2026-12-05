@@ -93,7 +93,15 @@ async function main() {
       );
     else if (command === 'restore' && process.argv[4] === '--confirm')
       console.log('Восстановлено. Предыдущая база:', restore(store, process.argv[3]));
-    else if (command === 'recover-owner' && process.argv[3] === '--confirm') {
+    else if (command === 'resume-after-reconciliation' && process.argv[3] === '--previous-writer-fenced' && process.argv[4] === '--operations-reconciled') {
+      if (!process.stdout.isTTY) throw Error('Требуется локальная интерактивная консоль.');
+      transaction(db, () => {
+        if (!db.prepare('UPDATE recovery_gate SET held=0 WHERE held=1').run().changes)
+          throw Error('Восстановление не ожидает подтверждения.');
+        log(db, 'Локально подтверждена сверка и остановка прежнего узла');
+        db.exec('UPDATE servers SET revision=revision+1');
+      });
+    } else if (command === 'recover-owner' && process.argv[3] === '--confirm') {
       if (!process.stdout.isTTY)
         throw Error('Восстановление доступа требует интерактивной локальной консоли.');
       const pass = token(),

@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { beforeStockMigration, seedProduction } from './stock-setup.mjs';
+import { trialModules, seedTrial, grantTrialDefaults } from './trial-setup.mjs';
 export const version = '0.2.0';
-export const operational = (p) => ['workplace', 'warehouse', 'kitchen'].includes(p);
+export const operational = (p) => ['workplace', 'warehouse', 'kitchen', 'floor', 'production'].includes(p);
 export const now = () => Math.floor(Date.now() / 1000);
 export const id = randomUUID;
 export const token = () => randomBytes(32).toString('hex');
@@ -54,6 +55,7 @@ export function credential(value, method) {
   return value;
 }
 export const modules = {
+  ...trialModules,
   workplace: 'Моё рабочее место',
   warehouse: 'Склад',
   kitchen: 'Кухня',
@@ -104,17 +106,19 @@ export function openStore(
     const schema = db.prepare('PRAGMA user_version').get().user_version;
     const copies = path.resolve(process.env.RV_BACKUPS || path.join(dir, 'backups'));
     fs.mkdirSync(copies, { recursive: true, mode: 0o700 });
-    if (![0, 1, 2].includes(schema)) throw Error('Версия базы несовместима с сервером.');
-    if (schema === 1) beforeStockMigration(db, copies);
-    if (schema < 2)
+    if (![0, 1, 2, 3].includes(schema)) throw Error('Версия базы несовместима с сервером.');
+    if (schema === 1 || schema === 2) beforeStockMigration(db, copies, schema);
+    if (schema < 3)
       transaction(db, () => {
         if (schema === 0)
           db.exec(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-        db.exec(fs.readFileSync(new URL('./stock.sql', import.meta.url), 'utf8'));
+        if (schema < 2) db.exec(fs.readFileSync(new URL('./stock.sql', import.meta.url), 'utf8'));
+        db.exec(fs.readFileSync(new URL('./trial.sql', import.meta.url), 'utf8'));
         if (db.prepare('SELECT id FROM servers').get()) {
-          seedProduction(db);
+          if (schema < 2) seedProduction(db);
+          seedTrial(db);
           db.exec('UPDATE servers SET revision=revision+1');
-          log(db, 'Обновление склада до схемы 2');
+          log(db, 'Обновление базы до схемы 3');
         }
       });
     return {
@@ -173,6 +177,8 @@ export function bootstrap(db, data, hash) {
       hash,
     );
     seedProduction(db);
+    seedTrial(db);
+    grantTrialDefaults(db);
     log(db, 'Установка', { employee: owner }, venue);
   });
 }

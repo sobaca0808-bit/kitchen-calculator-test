@@ -25,15 +25,15 @@ export function seedProduction(db) {
 }
 
 // Keep the pre-migration image outside the rotating catalog, also for an unconfigured v1 database.
-export function beforeStockMigration(db, copies) {
-  const dest = path.join(copies, 'before-v2-' + randomUUID() + '.sqlite');
+export function beforeStockMigration(db, copies, previous) {
+  const dest = path.join(copies, 'before-schema3-' + randomUUID() + '.sqlite');
   db.prepare('VACUUM INTO ?').run(dest);
   const saved = new DatabaseSync(dest, { readOnly: true });
   try {
     if (
       saved.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
       saved.prepare('PRAGMA foreign_key_check').get() ||
-      saved.prepare('PRAGMA user_version').get().user_version !== 1
+      saved.prepare('PRAGMA user_version').get().user_version !== previous
     )
       throw Error('Предварительная копия базы не прошла проверку.');
   } finally {
