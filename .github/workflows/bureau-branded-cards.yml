@@ -1,0 +1,31 @@
+name: Bureau branded cards preview
+on:
+  push:
+    branches: [feature/bureau-branded-cards]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - run: node --test tests/bureau-share.test.js
+      - run: npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - run: NODE_PATH="$RUNNER_TEMP/tools/node_modules" node tests/bureau-share.browser.test.js dist bureau-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bureau-card-examples
+          path: bureau-proof
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: bureau-test-package
+          path: dist/sintez-mery-vue3.zip
