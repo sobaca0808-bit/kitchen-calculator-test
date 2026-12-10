@@ -80,8 +80,12 @@ class SystemWindow : Form {
             d.Title="Сертификат HTTPS";if(d.ShowDialog()!=DialogResult.OK)return;string cert=d.FileName;
             d.Title="Закрытый ключ PEM";if(d.ShowDialog()!=DialogResult.OK)return;
             await Command("stop");
-            try{var lan=await Command("lan "+Quote(cert)+" "+Quote(d.FileName));await Open();state.Text="Адрес для сотрудников: "+lan+"/business/";}
-            catch{await Command("open");throw;}
+            string lan=null, error=null;
+            try{lan=await Command("lan "+Quote(cert)+" "+Quote(d.FileName));}
+            catch(Exception e){error=e.Message;}
+            await Open();
+            if(error!=null)throw new Exception(error);
+            state.Text="Адрес для сотрудников: "+lan+"/business/";
         }
     }
 }
