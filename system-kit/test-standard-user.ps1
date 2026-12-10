@@ -21,15 +21,14 @@ try {
   & icacls $output /grant "*$($account.SID.Value):(OI)(CI)M" | Out-Null
   if($LASTEXITCODE){throw 'Failed to grant write access to the test report'}
   $report=Join-Path $output 'result.txt'
-  $action=New-ScheduledTaskAction -Execute "$kit/node.exe" -Argument ('"{0}" "{1}" "{2}"' -f "$dir/first-launch.windows.cjs",$kit,$report) -WorkingDirectory $dir
-  Register-ScheduledTask -TaskName $task -Action $action -User "$env:COMPUTERNAME\$user" -Password $pwdText -RunLevel Limited | Out-Null
-  Start-ScheduledTask -TaskName $task
-  for($i=0;$i -lt 100;$i++){if(Test-Path $report){break};Start-Sleep -Seconds 1}
-  if(!(Test-Path $report)){throw "No standard-user report. Task result: $((Get-ScheduledTaskInfo $task).LastTaskResult)"}
+  $credential=[pscredential]::new("$env:COMPUTERNAME\$user",$secure)
+  $arguments='"{0}" "{1}" "{2}"' -f (Join-Path $dir 'first-launch.windows.cjs'),$kit,$report
+  $process=Start-Process -FilePath (Join-Path $kit 'node.exe') -ArgumentList $arguments -WorkingDirectory $dir -Credential $credential -LoadUserProfile -WindowStyle Hidden -PassThru
+  if(!$process.WaitForExit(120000)){throw 'Standard user verification timed out'}
+  if(!(Test-Path $report)){throw "No standard-user report. Process exit code: $($process.ExitCode)"}
   $result=Get-Content -Raw -Encoding UTF8 $report
   if(!$result.StartsWith('PASS ')){throw $result}
   Write-Output $result
 }finally{
-  Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Remove-LocalUser -SID $account.SID
 }
