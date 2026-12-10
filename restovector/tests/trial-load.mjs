@@ -28,18 +28,18 @@ try {
     const r=await c(route,body&&{operation:id(),...body});
     timings.push(performance.now()-start);assert.equal(r.code,200,route+' '+r.error);return r;
   };
-  const waiters=clients.filter(x=>x.me.profession==='Официант'), cooks=clients.filter(x=>x.me.profession==='Повар'),
+  const waiters=clients.filter(x=>x.me.profession==='Официант'), bars=clients.filter(x=>x.me.profession==='Бармен'),
     tills=clients.filter(x=>x.me.profession==='Кассир'), sample=clients[0].c;
   assert.equal(waiters.length,17);
   const recipe=(await sample('floor')).menu.find(x=>x.recipe==='water-glass');
   const orders=[];
   const trade=async(w,i)=>{
     const sale=(await call(w.c,'floor',{command:'open',table:'Стол '+(i+1)})).id;
-    const k=cooks[i%cooks.length].c, cash=tills[i%tills.length].c;
+    const k=bars[i%bars.length].c, cash=tills[i%tills.length].c;
     await call(w.c,'floor',{command:'add',sale,expected:1,recipeVersion:recipe.id,servings:1});
-    const item=(await call(k,'production')).items.find(r=>r.sale===sale).id;
-    await call(k,'production',{command:'test-print',sale,item,expected:2,outcome:i%2?'offline':'success'});
-    await call(k,'production',{command:'ready',sale,item,expected:3});
+    const item=(await call(k,'bar')).items.find(r=>r.sale===sale).id;
+    await call(k,'bar',{command:'test-print',sale,item,expected:2,outcome:i%2?'offline':'success'});
+    await call(k,'bar',{command:'ready',sale,item,expected:3});
     await call(w.c,'floor',{command:'serve',sale,item,expected:4});
     await call(cash,'register',{command:'test-pay',sale,expected:5,cash:0,card:2500});
     orders.push(sale);
@@ -47,7 +47,7 @@ try {
   const start=performance.now(), baseline=process.resourceUsage();
   await Promise.all(clients.map(async(x,i)=>{
     if(x.me.profession==='Официант')return trade(x,i);
-    const page=['warehouse','management','production','register','recipes','workplace'].find(p=>x.me.rights.includes(p));
+    const page=['warehouse','management','bar','production','register','recipes','workplace'].find(p=>x.me.rights.includes(p));
     for(let n=0;n<6;n++)await call(x.c,page);
   }));
   const ms=performance.now()-start;

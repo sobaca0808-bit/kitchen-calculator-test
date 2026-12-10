@@ -133,8 +133,20 @@ export function unpack(zip, dest) {
   return version;
 }
 
-export function privateDir(dir) {
+export function privateDir(dir, systemLauncher) {
   clean(dir);
+  if (process.platform === 'win32' && systemLauncher) {
+    try {
+      execFileSync(systemLauncher, ['--private-dir'], {
+        env: { ...process.env, SM_PRIVATE_PATH: dir }, encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 15000,
+      });
+    } catch (error) {
+      const detail = error.stderr?.trim() || error.code || error.message;
+      throw Error('Защита каталога «' + dir + '». ' + detail);
+    }
+    return;
+  }
   if (fs.existsSync(dir)) return;
   if (process.platform !== 'win32') {
     fs.mkdirSync(dir, { mode: 0o700, recursive: true });

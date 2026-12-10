@@ -12,7 +12,7 @@ function verify(file, venue) {
     if (
       db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      ![1, 2, 3, 4].includes(db.prepare('PRAGMA user_version').get().user_version) ||
+      ![1, 2, 3, 4, 5, 6].includes(db.prepare('PRAGMA user_version').get().user_version) ||
       db.prepare('SELECT venue FROM servers').get()?.venue !== venue
     )
       problem(400, 'Целостность, версия или заведение копии не совпадают.');
@@ -109,6 +109,7 @@ function applySnapshot(store, file, key) {
   try {
     transaction(db, () => {
       db.exec('DELETE FROM sessions; DELETE FROM attempts');
+      db.exec('DELETE FROM main.menu_cards; DELETE FROM main.menu_photos; DELETE FROM main.published_cards');
       const stock = ['stock_products', 'stock_balances', 'stock_movements'];
       for (const table of [...trialTables,...productionTables].reverse()) db.exec('DELETE FROM main.' + table);
       for (const table of [...stock].reverse()) db.exec('DELETE FROM main.' + table);
@@ -126,6 +127,9 @@ function applySnapshot(store, file, key) {
       } else seedTrial(db);
       if (schema >= 4) for (const table of productionTables)
         db.exec('INSERT INTO main.' + table + ' SELECT * FROM saved.' + table);
+      if (schema>=5) db.exec('INSERT INTO main.published_cards SELECT * FROM saved.published_cards');
+      else db.exec(fs.readFileSync(new URL('./system-grants.sql',import.meta.url),'utf8'));
+      if(schema>=6)db.exec('INSERT INTO main.menu_photos SELECT * FROM saved.menu_photos; INSERT INTO main.menu_cards SELECT * FROM saved.menu_cards');
       db.exec('UPDATE recovery_gate SET held=1');
       db.exec('UPDATE devices SET active=0');
       db.prepare('UPDATE servers SET revision=MAX(revision,?)+1').run(rev);

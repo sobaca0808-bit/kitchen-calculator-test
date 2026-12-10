@@ -25,11 +25,13 @@ import { grants, mutate, read } from './admin.mjs';
 import { postWarehouse, stockView } from './stock.mjs';
 import { snapshot, prune } from './copies.mjs';
 
+import {menuView} from './menu.mjs';
 import { trialModules } from './trial-setup.mjs';
-import { trialView, postTrial } from './trial.mjs';
+import { trialView, postTrial, publishedCard } from './trial.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
+  '.json':'application/json', '.webp':'image/webp', '.ico':'image/x-icon', '.jpg':'image/jpeg',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
   '.js': 'text/javascript',
@@ -57,7 +59,7 @@ async function body(req, maxSize) {
     problem(400, 'Ожидается объект.');
   return parsed;
 }
-export function createService(store, { origin, tls, setupToken, onSetup }) {
+export function createService(store, { origin, tls, setupToken, onSetup, system }) {
   const { db } = store,
     url = new URL(origin);
   if (
@@ -116,7 +118,10 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       )
       .get(key, now() - 900, now() - 28800);
     if (!a || (a.device && device(dk)?.id !== a.device)) problem(401, 'Требуется вход.');
-    a.rights = grants(db, a.role).filter((p) => a.method === 'password' || operational(p));
+    const permit=system?.permit();
+    if(system && !permit && !a.owner)system.access();
+    a.rights = grants(db, a.role).filter(p=>(a.method==='password'||operational(p)) &&
+      (!system || (permit ? permit.features.includes(p) : a.owner && ['backups','diagnostics'].includes(p))));
     return a;
   }
   function allowed(a, mod) {
@@ -132,7 +137,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
     );
     try {
       if (req.headers.host !== url.host) problem(403, 'Адрес сервера не совпадает.');
@@ -143,7 +148,17 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (write && req.headers.origin !== origin) problem(403, 'Неверный источник запроса.');
       if (!route.startsWith('/api/v1/')) {
         if (write) problem(405, 'Метод недоступен.');
-        const name = route === '/' ? 'index.html' : route.slice(1);
+        if(system && route==='/') { res.writeHead(302,{Location:'/bureau/'}).end(); return; }
+        if(system && route.startsWith('/bureau/')) {
+          const asset=route.slice('/bureau/'.length)||'index.html';
+          if(!system.assets.has(asset)) problem(404,'Файл Бюро не найден.');
+          // Vue editors set inline layout styles and display local photo blobs.
+          res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+          res.setHeader('Content-Type',mime[path.extname(asset)]||'application/octet-stream');
+          fs.createReadStream(path.join(system.bureau,asset)).on('error',()=>res.destroy()).pipe(res);
+          return;
+        }
+        const name = route === '/' || (system && route === '/business/') ? 'index.html' : route.slice(1);
         if (
           !/^(index\.html|sw\.js|manifest\.webmanifest|icon-(192|512)\.png|assets\/[\w.-]+)$/.test(
             name,
@@ -164,7 +179,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       const raw = cookies[cookieName('device')],
         dk = /^[\da-f]{64}$/.test(raw || '') ? digest(raw) : '';
       const sk = digest(cookies[cookieName('session')] || ''),
-        b = write ? await body(req, route === '/api/v1/warehouse' ? 1048576 : 16384) : {};
+        b = write ? await body(req, route==='/api/v1/recipes'?2097152:route==='/api/v1/warehouse'?1048576:16384) : {};
       const action = route.slice('/api/v1/'.length);
       const reported = req.headers['x-rv-client-version'];
       const clientVersion =
@@ -174,6 +189,10 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (action === 'status' && !write) {
         if (!dk) res.setHeader('Set-Cookie', cookie(cookieName('device'), token(), 31536000));
         return send({ configured: revision() > 0, version, trusted: !!device(dk) });
+      }
+      if(system && action==='professional' && !write){
+        if(!system.access().features.includes('professional'))problem(403,'Профессиональный режим отсутствует в лицензии.');
+        return send({ok:true});
       }
       if (action === 'setup' && write) {
         if (revision() || !setupToken || digest(String(b.token)) !== digest(setupToken))
@@ -215,11 +234,14 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
           );
           problem(401, 'Вход отклонён. Проверьте данные и разрешение устройства.');
         }
+        const permit=system?.permit();
+        if(system && !permit && !db.prepare('SELECT owner FROM roles WHERE id=?').get(fresh.role)?.owner)system.access();
         const session = token();
         transaction(db, () => {
           db.prepare('DELETE FROM attempts WHERE scope=?').run(account);
           db.prepare('UPDATE attempts SET failures=max(0,failures-1) WHERE scope=?').run(address);
           db.prepare('DELETE FROM sessions WHERE digest=?').run(sk);
+          if (permit && db.prepare('SELECT count(*) n FROM sessions WHERE seen>? AND created>?').get(now()-900,now()-28800).n>=permit.seats) problem(409,'Достигнут предел рабочих мест лицензии.');
           db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?)').run(
             digest(session),
             u.employee,
@@ -240,6 +262,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (action === 'me' && !write)
         return send({
           employee: a.employee,
+          ...(system ? {license:{until:system.permit()?.expires_at??null,seats:system.permit()?.seats??0,admin:a.owner && url.hostname==='127.0.0.1'?system.admin:null}} : {}),
           name: a.name,
           profession: a.profession,
           owner: !!a.owner,
@@ -283,6 +306,13 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (!Object.hasOwn(modules, action)) problem(404, 'Раздел отсутствует.');
       allowed(a, action);
       const trial = Object.hasOwn(trialModules, action);
+      if(action==='floor' && !write && u.searchParams.get('view')==='menu')return send({menu:menuView(db)});
+      if(action==='floor' && !write && u.searchParams.has('photo')){
+        const photo=db.prepare('SELECT mime,image FROM menu_photos WHERE digest=?').get(u.searchParams.get('photo'));
+        if(!photo)problem(404,'Фотография не найдена.');
+        res.writeHead(200,{'Content-Type':photo.mime});res.end(Buffer.from(photo.image));return;
+      }
+      if (action==='recipes' && !write && u.searchParams.has('card'))return send(publishedCard(db,u.searchParams.get('card')));
       if (trial && !write) return send({...trialView(db, action, a), revision:revision()});
       if (action === 'warehouse' || action === 'kitchen') {
         if (!write) {
@@ -394,7 +424,19 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
         );
     }
   };
-  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
+  const pending=new Set();
+  function track(req,res){
+    const task=handler(req,res);
+    pending.add(task);
+    task.finally(()=>pending.delete(task));
+  }
+  const server = tls ? https.createServer(tls, track) : http.createServer(track);
+  server.drain=async()=>{
+    // Browsers may hold speculative TCP connections that have never sent a request.
+    const closed=new Promise(resolve=>server.close(resolve));
+    const deadline=setTimeout(()=>server.closeAllConnections(),2500);
+    try{await closed;await Promise.allSettled([...pending])}finally{clearTimeout(deadline)}
+  };
   server.requestTimeout = 15000;
   server.headersTimeout = 12000;
   return server;

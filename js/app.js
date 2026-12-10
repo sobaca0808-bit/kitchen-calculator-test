@@ -28,7 +28,8 @@
   let workspaceMode=unified?Home.initial(location.href):null;
   const isHomeMode=()=>workspaceMode==='home';
   const isBusinessMode=()=>!unified||Home.business(workspaceMode);
-  const hideMoney=()=>unified&&!isBusinessMode();
+  const costAccess=()=>isBusinessMode() || (document.documentElement.hasAttribute('data-system') && workspaceMode==='chef');
+  const hideMoney=()=>unified&&!costAccess();
   const isProfessionalMode=()=>!unified||Home.professional(workspaceMode);
   if(unified)document.documentElement.dataset.sintezWorkspaceMode=workspaceMode;
   let folderFilter = 'all', folderFormId = null,favoritesOnly=false;
@@ -68,10 +69,10 @@
         stages:[profile.yieldPct]};
       markDirty();renderEditor();
     },
-    productEditing:()=>section==='products' && !!draft && isBusinessMode(),
+    productEditing:()=>section==='products' && !!draft && costAccess(),
     applyProduct(value,unit,density){
       const target=C.units[draft?.unit],measure=C.measures[unit];
-      if(section!=='products'||!target||!measure||!isBusinessMode()||!(value>0))throw Error('Выберите положительное количество в карточке продукта.');
+      if(section!=='products'||!target||!measure||!costAccess()||!(value>0))throw Error('Выберите положительное количество в карточке продукта.');
       const [base,k]=measure,product={...draft,gramsPerMl:C.parseNumber(density)??draft.gramsPerMl};
       const n=C.convertProductQuantity(product,value*k,base,target.base);
       if(n==null)throw Error('Для пересчёта укажите плотность или массу штуки.');
@@ -89,7 +90,7 @@
       if(steps){draft.processingNote=steps;markDirty();}
     },
     id:()=>uid("bureau"),
-    business:isBusinessMode,
+    business:costAccess,
     rows:()=>editingRecipe()?draft.ingredients.map(row=>({id:row.id,refId:row.refId,name:libraryIndex().byId.get(row.refId)?.name||'Ингредиент',unit:C.units[row.unit]?.label,quantity:row.quantity})):[],
     setIngredient(id,value,unit){
       if(!editingRecipe()||errors.size||photoEditor?.busy)throw Error('Проверьте поля редактора.');
@@ -123,7 +124,7 @@
       const ingredients=draft.ingredients.map(row=>({...row,quantity:times(row.quantity),outputGrams:times(row.outputGrams)}));
       const portions=basis==='serving'?n:times(n),actualYield=times(draft.actualYield);
       if(apply){Object.assign(draft,{ingredients,actualYield});if(section==='dish')draft.portions=portions;markDirty();renderEditor();}
-      return {portions,weight:times(weight),cost:isBusinessMode()&&calc.complete?times(calc.knownCost):null,ingredients:ingredients.map(row=>({name:libraryIndex().byId.get(row.refId)?.name,quantity:row.quantity,unit:C.units[row.unit]?.label}))};
+      return {portions,weight:times(weight),cost:costAccess()&&calc.complete?times(calc.knownCost):null,ingredients:ingredients.map(row=>({name:libraryIndex().byId.get(row.refId)?.name,quantity:row.quantity,unit:C.units[row.unit]?.label}))};
     },
     async menu(signal){
       const items=[];let lookup;
@@ -757,7 +758,7 @@
     if(isProfessionalMode()&&globalThis.KitchenOpenDesk){
       const tools=document.createElement('button');tools.type='button';tools.textContent='Конвертер рецептуры';
       tools.onclick=()=>globalThis.KitchenOpenDesk('Конвертер');$('#ingredients').before(tools);
-      if(section==='dish'&&isBusinessMode()){
+      if(section==='dish'&&costAccess()){
         const group=document.createElement('fieldset');
         group.innerHTML='<legend>Электронное меню</legend>';
         for(const [key,title] of [['description','Описание для гостя'],['category','Категория'],['subcategory','Подкатегория'],['order','Порядок в категории'],['published','Опубликовать в меню']]){

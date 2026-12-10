@@ -1,0 +1,79 @@
+name: Unified system Windows acceptance
+on:
+  push:
+    branches: [integration/sintez-system-1.0]
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm --prefix licensing ci
+      - run: npm run build:vue
+      - run: npm --prefix restovector run build
+      - name: Build native launcher and verify kit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:Microsoft.CSharp.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:.\dispatcher\win\dispatcher.ico /out:Sintez-Mery.exe .\system-kit\Launcher.cs
+          if ($LASTEXITCODE) { exit 1 }
+          $app=Start-Process .\Sintez-Mery.exe --smoke -Wait -PassThru
+          if($app.ExitCode){exit 1}
+          npm pack node-win-x64@24.22.3 --pack-destination "$env:RUNNER_TEMP" --silent
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE' -OutFile "$env:RUNNER_TEMP/node-license"
+          python system-kit/package.py --runtime "$env:RUNNER_TEMP/node-win-x64-24.22.3.tgz" --node-license "$env:RUNNER_TEMP/node-license" --launcher Sintez-Mery.exe --out output
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive (Get-ChildItem output/*.zip).FullName "$env:RUNNER_TEMP/kit"
+          $env:SM_SYSTEM_ROOT="$env:RUNNER_TEMP/system-user"
+          Push-Location "$env:RUNNER_TEMP/kit"
+          try {
+            $gui=Start-Process .\Sintez-Mery.exe -PassThru
+            for($i=0;$i -lt 100;$i++){
+              if(Test-Path "$env:SM_SYSTEM_ROOT/Data/license-admin-url.txt"){break}
+              if($gui.HasExited){throw 'Launcher exited before starting the host'}
+              Start-Sleep -Milliseconds 250
+            }
+            if(!(Test-Path "$env:SM_SYSTEM_ROOT/Data/license-admin-url.txt")){throw 'Native first launch did not start services'}
+            $url=(& .\node.exe system-kit/launch.mjs open)
+            if ($LASTEXITCODE) { exit 1 }
+            if ((Invoke-WebRequest $url).Content -notmatch 'data-system="1"'){throw 'Bureau unavailable'}
+            $business=([uri]::new([uri]$url,'/business/')).AbsoluteUri
+            if ((Invoke-WebRequest $business).Content -notmatch 'РестоВектор'){throw 'Business unavailable'}
+          } finally {
+            .\node.exe system-kit/launch.mjs stop
+            if($LASTEXITCODE){throw 'Shutdown failed'}
+            if($gui -and !$gui.HasExited){$null=$gui.CloseMainWindow()}
+            Pop-Location
+          }
+      - name: First and second launch as a standard Windows user
+        shell: pwsh
+        run: ./system-kit/test-standard-user.ps1 -Archive (Get-ChildItem output/*.zip).FullName
+      - name: Complete two-station sale in Chrome using the extracted kit
+        shell: pwsh
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/browser" playwright@1.62.1 --no-fund --no-audit
+          if ($LASTEXITCODE) { exit 1 }
+          $env:NODE_PATH="$env:RUNNER_TEMP/browser/node_modules"
+          $env:CHROMIUM_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe"
+          $env:SM_TEST_LAN='1'
+          node system-kit/acceptance.cjs "$env:RUNNER_TEMP/kit"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          archive: false
+          path: output/*.zip

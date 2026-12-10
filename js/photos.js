@@ -361,5 +361,5 @@
     const ready=Promise.all(slots.map((_,index)=>draw(index)));
     return {get busy(){return anyBusy();},ready,dispose(){disposed=true;slots.forEach(slot=>{slot.version++;if(slot.url)URL.revokeObjectURL(slot.url);});}};
   }
-  return {DB_NAME,MAX_SOURCE_BYTES,MAX_PIXELS,ids,printSlots,compress,get,remove,exportData,prepareImport,rollback,mountEditor,mountPreview,mountGallery};
+  return {DB_NAME,MAX_SOURCE_BYTES,MAX_PIXELS,ids,printSlots,compress,get,remove,portablePhoto,exportData,prepareImport,rollback,mountEditor,mountPreview,mountGallery};
 });
