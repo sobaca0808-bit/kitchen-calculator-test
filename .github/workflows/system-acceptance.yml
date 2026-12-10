@@ -60,6 +60,9 @@ jobs:
             if($gui -and !$gui.HasExited){$null=$gui.CloseMainWindow()}
             Pop-Location
           }
+      - name: First and second launch as a standard Windows user
+        shell: pwsh
+        run: ./system-kit/test-standard-user.ps1 -Archive (Get-ChildItem output/*.zip).FullName
       - name: Complete two-station sale in Chrome using the extracted kit
         shell: pwsh
         run: |

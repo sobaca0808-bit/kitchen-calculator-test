@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Windows.Forms;
 using System.Drawing;
@@ -13,12 +15,54 @@ class SystemWindow : Form {
     readonly FlowLayoutPanel panel = new FlowLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(14),AutoScroll=true};
     string url;
     [STAThread] static int Main(string[] args) {
+        if(args.Length==1 && args[0]=="--private-dir")return ProtectDirectory();
         Application.EnableVisualStyles();
         using(var form=new SystemWindow()){
             if(args.Length==1 && args[0]=="--smoke"){ form.CreateControl(); return 0; }
             Application.Run(form);
         }
         return 0;
+    }
+    static int ProtectDirectory(){
+        try{
+            string dir=Environment.GetEnvironmentVariable("SM_PRIVATE_PATH");
+            if(String.IsNullOrEmpty(dir) || !Path.IsPathRooted(dir))throw new IOException("Требуется полный путь каталога.");
+            var user=WindowsIdentity.GetCurrent().User;
+            var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+            var admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+            var inheritance=InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            var info=new DirectoryInfo(dir);
+            if(!info.Exists){
+                var acl=new DirectorySecurity();
+                acl.SetAccessRuleProtection(true,false);
+                acl.SetOwner(user);
+                foreach(var sid in new[]{user,system,admins})
+                    acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,inheritance,PropagationFlags.None,AccessControlType.Allow));
+                info.Create(acl);
+                info.Refresh();
+            }
+            if((info.Attributes & FileAttributes.ReparsePoint)!=0)throw new IOException("Путь содержит точку соединения.");
+            // Check existing directories, including ones left by a failed installation.
+            // Never replace an existing ACL or start services with a permissive fallback.
+            var actual=info.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+            if(!actual.AreAccessRulesProtected || !user.Equals(actual.GetOwner(typeof(SecurityIdentifier))))
+                throw new UnauthorizedAccessException("Ожидались текущий владелец и защищённые права NTFS без наследования.");
+            bool hasUser=false,hasSystem=false,hasAdmins=false;
+            foreach(FileSystemAccessRule rule in actual.GetAccessRules(true,true,typeof(SecurityIdentifier))){
+                var sid=rule.IdentityReference;
+                if(rule.IsInherited || rule.AccessControlType!=AccessControlType.Allow ||
+                   rule.FileSystemRights!=FileSystemRights.FullControl || rule.InheritanceFlags!=inheritance ||
+                   rule.PropagationFlags!=PropagationFlags.None || !(user.Equals(sid)||system.Equals(sid)||admins.Equals(sid)))
+                    throw new UnauthorizedAccessException("В каталоге обнаружены несовместимые разрешения NTFS.");
+                hasUser|=user.Equals(sid);hasSystem|=system.Equals(sid);hasAdmins|=admins.Equals(sid);
+            }
+            if(!(hasUser && hasSystem && hasAdmins))throw new UnauthorizedAccessException("Отсутствуют обязательные разрешения NTFS.");
+            return 0;
+        }catch(Exception e){
+            Console.OutputEncoding=new UTF8Encoding(false);
+            Console.Error.WriteLine(e.Message+" (HRESULT 0x"+e.HResult.ToString("X8")+")");
+            return 1;
+        }
     }
     SystemWindow(){
         Text="Диспетчер · СИНТЕЗ МЕРЫ"; ClientSize=new Size(540,230);
