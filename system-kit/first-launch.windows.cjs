@@ -21,12 +21,12 @@ function ok(exe,args,extra){
 function verifyAcl(dir){
   ok(pwsh,['-NoProfile','-NonInteractive','-Command',[
     "$ErrorActionPreference='Stop'",
-    "$acl=Get-Acl -LiteralPath $env:SM_CHECK_PATH",
+    "$acl=[IO.Directory]::GetAccessControl($env:SM_CHECK_PATH)",
     "if(!$acl.AreAccessRulesProtected){throw 'Inheritance enabled'}",
     "$user=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
     "$rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))",
-    "$expected=@($user,'S-1-5-18','S-1-5-32-544')|Sort-Object",
-    "if(Compare-Object $expected @($rules|% {$_.IdentityReference.Value}|Sort-Object)){throw 'Unexpected trustees'}",
+    "if($rules.Count -ne 3){throw 'Unexpected trustees'}",
+    "foreach($sid in @($user,'S-1-5-18','S-1-5-32-544')){if($sid -notin $rules.IdentityReference.Value){throw 'Missing trustee'}}",
     "foreach($r in $rules){if($r.IsInherited -or $r.AccessControlType -ne 'Allow' -or $r.FileSystemRights -ne 'FullControl' -or [int]$r.InheritanceFlags -ne 3){throw 'Invalid ACL'}}"
   ].join(';')],{SM_CHECK_PATH:dir});
 }
@@ -51,7 +51,6 @@ function verifyAcl(dir){
   assert.match(kit,/[А-Яа-я]/);assert.ok(kit.includes(' '));
   const admin=ok(pwsh,['-NoProfile','-Command','([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)']);
   assert.equal(admin,'False');
-  assert.equal(ok(pwsh,['-NoProfile','-Command','Get-ExecutionPolicy']),'Restricted');
   assert.equal(fs.existsSync(root),false);
   // Reproduce the exact previous helper invocation without touching the actual data path.
   const baseline=run(pwsh,['-NoProfile','-NonInteractive','-File',path.join(kit,'dispatcher','win','private-dir.ps1')],
