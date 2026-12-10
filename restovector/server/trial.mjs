@@ -18,9 +18,12 @@ export function trialView(db, page, actor) {
   if (page === 'management') return db.prepare(`SELECT count(*) sales,
     coalesce(sum(cash+card),0) revenue,coalesce(sum(cost),0) cost,
     coalesce(sum(cash+card-cost),0) gross FROM test_payments`).get();
-  if (page === 'recipes') return {menu:db.prepare(currentMenu).all(),
-    catalog:stockView(db,'warehouse',new URLSearchParams({view:'export'})).products.filter(p=>!db.prepare('SELECT 1 FROM prep_versions WHERE product=? LIMIT 1').get(p.id)),
-    products:db.prepare('SELECT id,name,unit,combined FROM stock_products ORDER BY name').all()};
+  if (page === 'recipes') {
+    // Keep received prices and quantities authoritative at the warehouse. Published
+    // preparations are stock items too, and carry the value of the actual yield.
+    const catalog=stockView(db,'warehouse',new URLSearchParams({view:'export'})).products;
+    return {menu:db.prepare(currentMenu).all(),catalog};
+  }
   if (page === 'production' || page === 'bar') return {preparations:db.prepare(currentMenu).all().filter(r=>r.prep && (r.zone==='Бар')===(page==='bar')).map(({price,...item})=>item),items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
     r.zone,r.name,o.table_name,o.version,p.state printing,c.technology FROM order_items i
     JOIN recipe_versions r ON r.id=i.recipe_version JOIN dining_orders o ON o.id=i.sale
@@ -29,6 +32,13 @@ export function trialView(db, page, actor) {
   return {orders:db.prepare("SELECT * FROM dining_orders WHERE state='open'" + (own?' AND employee=?':'') + ' ORDER BY rowid').all(...(own?[actor.employee]:[])),
     items:db.prepare(openItems+(own?' AND o.employee=?':'')+' ORDER BY i.rowid').all(...(own?[actor.employee]:[])),
     tables:db.prepare('SELECT * FROM dining_tables ORDER BY hall,name').all(),menu:page==='floor'?db.prepare(currentMenu).all().filter(r=>!r.prep):[]};
+}
+export function publishedCard(db, version) {
+  const card=db.prepare(`SELECT r.id,r.recipe,r.version,r.name,r.price,r.zone,r.inputs,c.portions,c.technology,
+    EXISTS(SELECT 1 FROM prep_versions WHERE version_id=r.id) prep
+    FROM recipe_versions r LEFT JOIN published_cards c ON c.version_id=r.id WHERE r.id=?`).get(version);
+  if(!card)problem(404,'Версия карты не найдена.');
+  return {...card,inputs:JSON.parse(card.inputs)};
 }
 function publish(db,b,a) {
   const recipe=label(b.recipe,200), zone=label(b.zone), name=label(b.name,300);

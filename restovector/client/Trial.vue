@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { savedBook, publication } from './bureau-source.js';
 import { api } from './api.js';
 import '../../js/calculations.js';
@@ -10,10 +10,43 @@ const prepId=ref(''), batches=ref(1), grams=ref(''), hall=ref('Зал'), seats=r
 const source=ref(null),dish=ref(''),zone=ref('Кухня'),price=ref(''),cash=ref(''),outcome=ref('success');
 const integrated=location.pathname==='/business/';
 const createCard=ref(false),cardName=ref(''),cardPortions=ref(1),instructions=ref(''),rows=ref([]);
-function newLine(){rows.value.push({key:crypto.randomUUID(),refId:data.value.catalog[0]?.id||'',quantity:1})}
+const currentCard=ref(null),expectedVersion=ref(0),dirty=ref(false),cardKind=ref('dish');
+const emit=defineEmits(['editing']);
+watch(dirty,v=>emit('editing',v));
+onUnmounted(()=>emit('editing',false));
+function resetCard(create){
+  if(dirty.value && !confirm('Закрыть несохранённую карту?'))return;
+  dirty.value=false;currentCard.value=null;createCard.value=create;cardKind.value='dish';
+  expectedVersion.value=data.value.menu?.find(x=>x.recipe===dish.value)?.version||0;
+  cardName.value='';rows.value=[];instructions.value='';cardPortions.value=1;price.value='';zone.value='Кухня';
+}
+function newLine(){rows.value.push({key:crypto.randomUUID(),refId:data.value.catalog[0]?.id||'',quantity:1});dirty.value=true}
+function currentRecipe(){
+  if(!createCard.value)return source.value?.recipes.find(x=>x.id===dish.value);
+  const ingredients=rows.value.map(line=>({refId:line.refId,quantity:line.quantity,unit:line.unit||data.value.catalog.find(p=>p.id===line.refId)?.unit}));
+  return {id:currentCard.value?.recipe||'new-card',type:cardKind.value,name:cardName.value.trim(),ingredients,portions:cardPortions.value,technology:instructions.value};
+}
+const costing=computed(()=>{
+  const r=currentRecipe();
+  if(!r?.ingredients.length || !data.value.catalog)return null;
+  const result=globalThis.KitchenCalc.calcRecipe({products:data.value.catalog,recipes:[r]},r.id);
+  return result.complete?result.knownCost/(r.type==='prep'?1:r.portions||1):null;
+});
+async function openVersion(id){
+  if(dirty.value && !confirm('Закрыть несохранённую карту?'))return;
+  try{
+    const c=await api('recipes?card='+encodeURIComponent(id));
+    currentCard.value=c;expectedVersion.value=c.version;dirty.value=false;createCard.value=true;
+    cardKind.value=c.prep?'prep':'dish';cardName.value=c.name;price.value=c.price/100;zone.value=c.zone;
+    cardPortions.value=c.portions||1;instructions.value=c.technology||'';
+    const scale=c.prep?1:cardPortions.value;
+    rows.value=c.inputs.map(i=>({key:crypto.randomUUID(),refId:i.id,quantity:i.quantity/(i.unit==='pcs'?1:1000)*scale,unit:i.unit}));
+  }catch(e){error.value=e.message}
+}
 watch(dish,()=>{
   const r=source.value?.recipes.find(x=>x.id===dish.value);
   price.value=r?.sellingPrice??'';
+  expectedVersion.value=data.value.menu?.find(x=>x.recipe===dish.value)?.version||0;
 });
 const selected=computed(()=>data.value.orders?.find(o=>o.id===sale.value));
 const lines=computed(()=>(data.value.items||[]).filter(i=>i.sale===sale.value && i.state!=='cancelled'));
@@ -42,7 +75,7 @@ async function send(fields,retry=false){
     remember(body);
     await api(props.page,body);
     remember(null);
-    if(body.command==='publish' && createCard.value){createCard.value=false;cardName.value='';rows.value=[];instructions.value='';cardPortions.value=1}
+    if(body.command==='publish'){dirty.value=false;currentCard.value=null;createCard.value=false;expectedVersion.value=body.previous+1;}
   }catch(e){error.value=e.message;if(e.status && e.status<500)remember(null)}
   finally{await refresh();busy.value=false}
 }
@@ -68,16 +101,12 @@ function cents(value){
 }
 function publish(){
   try{
-    let book=source.value, r=book?.recipes.find(x=>x.id===dish.value);
-    if(createCard.value){
-      const products=data.value.catalog;
-      const ingredients=rows.value.map(line=>({refId:line.refId,quantity:line.quantity,unit:products.find(p=>p.id===line.refId)?.unit}));
-      if(!ingredients.length || !cardName.value.trim()) throw Error('Укажите название и состав.');
-      r={id:crypto.randomUUID(),type:'dish',name:cardName.value.trim(),ingredients,portions:cardPortions.value,technology:instructions.value};
-      book={products,recipes:[r]};
-    }
-    if(!r)throw Error('Выберите техкарту.');
-    send(publication(book,r,zone.value,r.type==='prep'?0:cents(price.value),data.value.menu.find(x=>x.recipe===r.id)?.version||0));
+    const r=currentRecipe();
+    if(!r?.ingredients.length || !r.name) throw Error('Выберите техкарту с названием и составом.');
+    if(createCard.value && !currentCard.value)r.id=crypto.randomUUID();
+    const book=createCard.value?{products:data.value.catalog,recipes:[r]}:source.value;
+    send(publication(book,r,zone.value,r.type==='prep'?0:cents(price.value),
+      createCard.value&&!currentCard.value?0:expectedVersion.value));
 
   }catch(e){error.value=e.message}
 }
@@ -100,24 +129,25 @@ function step(command,i,extra={}){
 <fieldset :disabled="busy||offline||!!pending">
 <template v-if="page==='recipes'">
 <label v-if="!integrated">Резервная копия Кухонного бюро (JSON)<input type="file" accept=".json,application/json" @change="loadFile"></label>
-<div v-if="integrated"><button @click="createCard=false">Из рецептов Бюро</button><button @click="createCard=true">Новая карта из продуктов склада</button></div>
+<div v-if="integrated"><button @click="resetCard(false)">Из рецептов Бюро</button><button @click="resetCard(true)">Новая карта из продуктов склада</button></div>
 <p v-if="integrated && !createCard && !source?.recipes.length">Сохраните рецепт в Бюро или составьте карту из продуктов склада.</p>
-<form v-if="createCard || source?.recipes.length" @submit.prevent="publish">
+<form v-if="createCard || source?.recipes.length" @submit.prevent="publish" @input="dirty=true">
 <template v-if="createCard">
 <label>Название блюда<input v-model="cardName" required maxlength="300"></label>
-<label>Порции<input type="number" v-model.number="cardPortions" min="1" required></label>
-<div v-for="line in rows" :key="line.key"><label>Ингредиент<select v-model="line.refId"><option v-for="p in data.catalog" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
-<label>Количество на всю карту<input type="number" v-model.number="line.quantity" min="0.000001" step="any" required></label>
+<label v-if="cardKind!=='prep'">Порции<input type="number" v-model.number="cardPortions" min="1" required></label>
+<div v-for="line in rows" :key="line.key"><label>Ингредиент<select v-model="line.refId" @change="line.unit=undefined"><option v-for="p in data.catalog" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
+<label>Количество на всю карту ({{line.unit || data.catalog.find(p=>p.id===line.refId)?.unit}})<input type="number" v-model.number="line.quantity" min="0.000001" step="any" required></label>
 <button type="button" @click="rows=rows.filter(x=>x!==line)">Убрать строку</button></div>
 <button type="button" :disabled="!data.catalog?.length" @click="newLine">Добавить ингредиент</button>
 <label>Технология<textarea v-model="instructions" maxlength="50000"></textarea></label>
 </template>
 <label v-if="!createCard">Блюдо<select v-model="dish" required><option v-for="r in source.recipes.filter(x=>['dish','prep'].includes(x.type))" :value="r.id" :key="r.id">{{r.name}}</option></select></label>
 <label>Производственная зона<select v-model="zone"><option>Кухня</option><option>Бар</option></select></label>
-<label v-if="createCard || source?.recipes.find(x=>x.id===dish)?.type==='dish'">Утверждённая цена за порцию, ₽<input v-model="price" inputmode="decimal" required></label>
+<p v-if="integrated">По складским ценам{{cardKind==='prep'?' за закладку':' на порцию'}}: {{costing==null?'недостаточно данных':amount(costing*100)}}</p>
+<label v-if="createCard && cardKind!=='prep' || !createCard && source?.recipes.find(x=>x.id===dish)?.type==='dish'">Утверждённая цена за порцию, ₽<input v-model="price" inputmode="decimal" required></label>
 <button>Опубликовать версию</button>
 </form>
-<p v-for="r in data.menu" :key="r.id">{{r.name}} · версия {{r.version}} · {{r.zone}} · {{amount(r.price)}}</p>
+<p v-for="r in data.menu" :key="r.id">{{r.name}} · версия {{r.version}} · {{r.zone}} · {{amount(r.price)}} <button v-if="integrated" @click="openVersion(r.id)">Открыть карту</button></p>
 </template>
 <template v-if="page==='floor'">
 <form @submit.prevent="send({command:'open',table})"><label>Стол<input v-model="table" list="trial-tables" required maxlength="100"></label><datalist id="trial-tables"><option v-for="t in data.tables" :key="t.id" :value="t.hall+' · '+t.name" /></datalist><button>Открыть заказ</button></form>

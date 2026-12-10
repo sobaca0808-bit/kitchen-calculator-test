@@ -189,7 +189,8 @@ onUnmounted(() => {
         <h2>Рабочее пространство</h2>
         <p v-if="me.license">Учебная лицензия · до {{ new Date(me.license.until).toLocaleDateString('ru') }} · {{me.license.seats}} рабочих мест</p>
         <a v-if="me.owner && me.license?.admin" :href="me.license.admin" target="_blank" rel="noopener">Центр лицензирования</a>
-        <a v-if="integrated && me.rights.includes('recipes')" href="/bureau/?mode=business&amp;section=dish&amp;tool=calculator">Калькулятор и технологические карты</a>
+        <button v-if="integrated && me.rights.includes('recipes')" @click="page='recipes'">Калькулятор и технологические карты</button>
+        <a v-if="integrated && me.rights.includes('management')" href="/bureau/?mode=business&amp;section=expenses&amp;tool=expenses">Плановые расходы Бюро</a>
         <div class="grid">
           <button v-for="r in me.rights" :key="r" @click="page = r">{{ me.modules[r] }}</button>
         </div>

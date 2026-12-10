@@ -26,7 +26,7 @@ import { postWarehouse, stockView } from './stock.mjs';
 import { snapshot, prune } from './copies.mjs';
 
 import { trialModules } from './trial-setup.mjs';
-import { trialView, postTrial } from './trial.mjs';
+import { trialView, postTrial, publishedCard } from './trial.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
@@ -297,6 +297,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       if (!Object.hasOwn(modules, action)) problem(404, 'Раздел отсутствует.');
       allowed(a, action);
       const trial = Object.hasOwn(trialModules, action);
+      if (action==='recipes' && !write && u.searchParams.has('card'))return send(publishedCard(db,u.searchParams.get('card')));
       if (trial && !write) return send({...trialView(db, action, a), revision:revision()});
       if (action === 'warehouse' || action === 'kitchen') {
         if (!write) {

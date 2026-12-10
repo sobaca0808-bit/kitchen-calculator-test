@@ -29,7 +29,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:Microsoft.CSharp.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:dispatcher/win/dispatcher.ico /out:Sintez-Mery.exe system-kit/Launcher.cs
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:Microsoft.CSharp.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:.\dispatcher\win\dispatcher.ico /out:Sintez-Mery.exe .\system-kit\Launcher.cs
           if ($LASTEXITCODE) { exit 1 }
           $app=Start-Process .\Sintez-Mery.exe --smoke -Wait -PassThru
           if($app.ExitCode){exit 1}
