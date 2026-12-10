@@ -7,7 +7,6 @@ const {spawn,spawnSync} = require('node:child_process');
 const [kit, report] = process.argv.slice(2);
 const env = {...process.env, PSExecutionPolicyPreference: 'Restricted'};
 delete env.SM_SYSTEM_ROOT;
-const root = path.join(env.LOCALAPPDATA, 'SintezMery', 'System-1');
 const launch = path.join(kit, 'system-kit', 'launch.mjs');
 const pwsh = path.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 function run(exe,args,extra) {
@@ -32,6 +31,21 @@ function verifyAcl(dir){
   ].join(';')],{SM_CHECK_PATH:dir});
 }
 (async()=>{
+  // Start-Process -Credential loads the chosen profile but inherits the runner's environment.
+  // Read the actual token and its registered profile, as for a normal interactive logon.
+  const profile=JSON.parse(ok(pwsh,['-NoProfile','-Command',[
+    '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)',
+    '$id=[Security.Principal.WindowsIdentity]::GetCurrent()',
+    "$dir=(Get-ItemProperty ('HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\'+$id.User.Value)).ProfileImagePath",
+    '@{name=$id.Name;dir=$dir}|ConvertTo-Json -Compress'
+  ].join(';')]));
+  env.USERNAME=profile.name.split('\\').pop();
+  env.USERPROFILE=profile.dir;
+  env.LOCALAPPDATA=path.join(profile.dir,'AppData','Local');
+  env.APPDATA=path.join(profile.dir,'AppData','Roaming');
+  env.TEMP=env.TMP=path.join(env.LOCALAPPDATA,'Temp');
+  fs.mkdirSync(env.TEMP,{recursive:true});
+  const root=path.join(env.LOCALAPPDATA,'SintezMery','System-1');
   assert.match(env.USERNAME,/[А-Яа-я]/);
   assert.match(env.LOCALAPPDATA,/[А-Яа-я]/);assert.ok(env.LOCALAPPDATA.includes(' '));
   assert.match(kit,/[А-Яа-я]/);assert.ok(kit.includes(' '));
