@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 (async()=>{
-  const kit=path.resolve(process.argv[2]),root=fs.mkdtempSync(path.join(os.tmpdir(),'sm-acceptance-'));
+  const kit=path.resolve(process.argv[2]),work=fs.mkdtempSync(path.join(os.tmpdir(),'sm-acceptance-'));
+  const root=path.join(work,'System-1'); // The installer creates its protected data directory.
   const runtime=process.platform==='win32'?path.join(kit,'node.exe'):process.execPath;
   const launch=(...args)=>execFileSync(runtime,[path.join(kit,'system-kit/launch.mjs'),...args],{env:{...process.env,SM_SYSTEM_ROOT:root},encoding:'utf8'}).trim();
   const url=launch('open'),origin=new URL(url).origin;
@@ -152,5 +153,5 @@ const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_pro
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
     console.log('PASS unified kit / 3 modes / 5 staff / offline LAN services / 2 stations / 650 RUB revenue, 250 cost, 400 gross / backup / restart / isolated cookbook');
   }catch(e){for(const c of browser.contexts()){for(const pp of c.pages())console.error(pp.url(),(await pp.locator('body').innerText()).slice(-1800))}throw e}
-  finally{await browser.close();launch('stop');fs.rmSync(root,{recursive:true,force:true})}
+  finally{await browser.close();launch('stop');fs.rmSync(work,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
