@@ -1,3 +1,4 @@
+import {attachMenuCard} from './menu.mjs';
 import { postWarehouse, stockView } from './stock.mjs';
 import { id, label, now, problem, log } from './db.mjs';
 
@@ -25,9 +26,11 @@ export function trialView(db, page, actor) {
     return {menu:db.prepare(currentMenu).all(),catalog};
   }
   if (page === 'production' || page === 'bar') return {preparations:db.prepare(currentMenu).all().filter(r=>r.prep && (r.zone==='Бар')===(page==='bar')).map(({price,...item})=>item),items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
-    r.zone,r.name,o.table_name,o.version,p.state printing,c.technology FROM order_items i
+    r.zone,r.name,o.table_name,o.version,p.state printing,c.technology,
+    (SELECT json_group_array(json_object('name',s.name,'quantity',json_extract(j.value,'$.quantity'),'unit',json_extract(j.value,'$.unit')))
+      FROM json_each(r.inputs) j JOIN stock_products s ON s.id=json_extract(j.value,'$.id')) norms FROM order_items i
     JOIN recipe_versions r ON r.id=i.recipe_version JOIN dining_orders o ON o.id=i.sale
-    JOIN print_jobs p ON p.id=i.id LEFT JOIN published_cards c ON c.version_id=r.id WHERE o.state='open' AND i.state IN ('sent','ready') AND (r.zone='Бар')=? ORDER BY i.rowid`).all(Number(page==='bar'))};
+    JOIN print_jobs p ON p.id=i.id LEFT JOIN published_cards c ON c.version_id=r.id WHERE o.state='open' AND i.state IN ('sent','ready') AND (r.zone='Бар')=? ORDER BY i.rowid`).all(Number(page==='bar')).map(row=>({...row,norms:JSON.parse(row.norms)}))};
   const own = page === 'floor' && !actor.owner;
   return {orders:db.prepare("SELECT * FROM dining_orders WHERE state='open'" + (own?' AND employee=?':'') + ' ORDER BY rowid').all(...(own?[actor.employee]:[])),
     items:db.prepare(openItems+(own?' AND o.employee=?':'')+' ORDER BY i.rowid').all(...(own?[actor.employee]:[])),
@@ -72,6 +75,7 @@ function publish(db,b,a) {
     db.prepare('INSERT INTO published_cards VALUES(?,?,?)').run(key,technology,portions);
   }
   const prep=b.kind==='prep';
+  if(!prep)attachMenuCard(db,key,b.menuCard,prior?db.prepare('SELECT id FROM recipe_versions WHERE recipe=? AND version=?').get(recipe,prior).id:null,b.menuYield);
   if(prior) {
     const old=db.prepare('SELECT EXISTS(SELECT 1 FROM prep_versions WHERE version_id=id) prep FROM recipe_versions WHERE recipe=? AND version=?').get(recipe,prior);
     if(Boolean(old.prep)!==prep) problem(409,'Нельзя сменить тип опубликованной карты.');
@@ -149,7 +153,15 @@ export function postTrial(db,page,b,a) {
   const order=db.prepare('SELECT * FROM dining_orders WHERE id=?').get(b.sale);
   if (!order) problem(404,'Заказ не найден.');
   if (page==='floor' && !a.owner && a.employee!==order.employee) problem(403,'Заказ закреплён за другим официантом.');
-  if (order.state!=='open'||b.expected!==order.version) problem(409,'Состояние заказа изменилось. Обновите список.');
+  // Two stations may progress distinct lines of the same ticket concurrently.
+  // Match the observed state of this line, including its print acknowledgement.
+  let lineUnchanged=false;
+  if (b.item && ['ready','test-print','serve'].includes(b.command) && b.observed &&
+      Number.isSafeInteger(b.expected) && b.expected>0 && b.expected<order.version) {
+    const line=db.prepare('SELECT i.state,p.state printing FROM order_items i JOIN print_jobs p ON p.id=i.id WHERE i.sale=? AND i.id=?').get(order.id,b.item);
+    lineUnchanged=!!line && line.state===b.observed.state && (b.command==='serve' || line.printing===b.observed.printing);
+  }
+  if (order.state!=='open'||(b.expected!==order.version && !lineUnchanged)) problem(409,'Состояние заказа изменилось. Обновите список.');
   if (page==='floor' && b.command==='add') {
     const r=db.prepare('SELECT r.id FROM recipe_versions r WHERE id=? AND NOT EXISTS(SELECT 1 FROM prep_versions WHERE version_id=r.id) AND version=(SELECT max(version) FROM recipe_versions WHERE recipe=r.recipe)').get(label(b.recipeVersion));
     if (!r) problem(409,'Обновите меню.');

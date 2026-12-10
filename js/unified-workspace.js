@@ -71,14 +71,23 @@
     if(['scaling','analysis','financials'].includes(id))requestAnimationFrame(()=>{const el=id==='scaling'?$('#view-portions'):id==='financials'?$('.profitability-card'):$('.food-ingredients');if(el)el.scrollIntoView({block:'center'});else notice('Сначала откройте сохранённый рецепт в «Мои рецепты».');});
     return true;
   }
-  function select(next){
+  let modeRequest=0;
+  async function select(next){
+    const request=++modeRequest;
+    if(next==='chef' && document.documentElement.dataset.system){
+      try{
+        const response=await fetch('/api/v1/professional',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+        if(!response.ok)throw Error('Проверьте лицензию в Диспетчере.');
+      }catch(error){notice('Профессиональное рабочее место недоступно. '+error.message);return false;}
+      if(request!==modeRequest)return false;
+    }
     if(next==='business' && document.documentElement.dataset.system){
-      if(nav.park())location.assign('/business/');
+      if(nav.start(mode))location.assign('/business/');
       return;
     }
-    if(!P.valid(next)||!nav.start(next))return;
+    if(!P.valid(next)||!nav.start(next))return false;
     mode=next;active='recipes';paint();notice('');window.scrollTo(0,0);
-    $('#section-title').tabIndex=-1;$('#section-title').focus({preventScroll:true});
+    $('#section-title').tabIndex=-1;$('#section-title').focus({preventScroll:true});return true;
   }
   function home(){
     if(!nav.start(mode))return false;
@@ -155,11 +164,26 @@
     else{const button=document.createElement('button');button.textContent='Резервная копия и настройки';button.onclick=()=>{info.close();settings();};body.append(button);}
     if(!info.open)info.showModal();}
   $('#unified-info-close').onclick=()=>info.close();info.addEventListener('close',()=>{globalThis.KitchenVueServices?.unmount($('#unified-info-body'));infoTrigger?.focus();});
-  nav.setMode(mode);const u=new URL(location.href),section=u.searchParams.get('section'),requested=u.searchParams.get('tool');
-  if(P.menus[mode].includes(requested))show(requested,{focus:false});
-  else if(section&&P.allowed(section,mode)){nav.open(section);active={dish:'recipes',products:'products',prep:'prep',packaging:'packaging',expenses:'expenses'}[section];paint();}
-  else if(u.searchParams.has('mode'))select(mode);
-  else home();
+  const u=new URL(location.href),section=u.searchParams.get('section'),requested=u.searchParams.get('tool');
+  async function initialScreen(){
+    const directTool=P.menus[mode].includes(requested),directSection=section&&P.allowed(section,mode);
+    if(root.dataset.system && mode!=='home' && (directTool || directSection)){
+      try{
+        const response=await fetch(mode==='chef'?'/api/v1/professional':'/api/v1/me',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+        if(!response.ok || (mode==='business' && !(await response.json()).rights.includes('management')))throw Error();
+      }catch{
+        mode='home';nav.setMode(mode);home();
+        notice('Для открытия инструмента проверьте лицензию и права сотрудника в РестоВекторе.');
+        return;
+      }
+    }
+    nav.setMode(mode);
+    if(directTool)show(requested,{focus:false});
+    else if(directSection){nav.open(section);active={dish:'recipes',products:'products',prep:'prep',packaging:'packaging',expenses:'expenses'}[section];paint();}
+    else if(u.searchParams.has('mode'))await select(mode);
+    else home();
+  }
+  initialScreen();
   globalThis.KitchenUnifiedUI=Object.freeze({mode:()=>mode,open:show,settings,select});
   function showDiagnosticsLink(){
     settings();

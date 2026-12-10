@@ -5,6 +5,8 @@ import { createService } from './http.mjs';
 import { restore, snapshot, prune, recoverFile } from './copies.mjs';
 process.umask(0o077);
 async function main() {
+  if(fs.existsSync(new URL('../../build.json',import.meta.url)) && !process.env.SM_SYSTEM_ROOT && (process.argv[2]||'serve')==='serve')
+    throw Error('Для запуска комплекта откройте Диспетчер.');
   const command = process.argv[2] || 'serve',
     store = openStore(),
     { db } = store;
@@ -30,17 +32,10 @@ async function main() {
       if (setupToken) fs.writeFileSync(setupFile, setupToken + '\n', { flag: 'wx', mode: 0o600 });
       const clearCode = () => fs.rmSync(setupFile, { force: true });
       const system=process.env.SM_SYSTEM_ROOT ? await (await import('../../system-kit/system.mjs')).openSystem({
-        root:process.env.SM_SYSTEM_ROOT, bureau:process.env.SM_SYSTEM_BUREAU, features:Object.keys(modules)
+        root:process.env.SM_SYSTEM_ROOT, bureau:process.env.SM_SYSTEM_BUREAU, features:[...Object.keys(modules),'professional']
       }) : null;
       const srv = createService(store, { origin, tls, setupToken, onSetup: clearCode,system });
       if(system)fs.writeFileSync(path.join(store.dir,'license-admin-url.txt'),system.admin,{mode:0o600});
-      srv.on('error', (e) => {
-        console.error('Ошибка запуска:', e.code);
-        process.exitCode = 1;
-        clearInterval(timer);
-        system?.close();
-        store.close();
-      });
       const timer = setInterval(() => {
         try {
           db.prepare('DELETE FROM sessions WHERE seen<? OR created<?').run(
@@ -62,33 +57,34 @@ async function main() {
           console.error('Не удалось выполнить обслуживание базы.');
         }
       }, 60000);
-      srv.listen(
-        Number(url.port) || (tls ? 443 : 80),
-        process.env.RV_BIND || url.hostname.replace(/^\[|\]$/g, ''),
-        () => {
-          console.log('РестоВектор · ' + origin);
-          if (setupToken) console.log('Код для владельца находится в файле ' + setupFile);
-          log(db, 'Запуск сервера');
-        },
-      );
       let lan=null;
-      const lanFile=system && path.join(process.env.SM_SYSTEM_ROOT,'lan.json');
-      if(lanFile && fs.existsSync(lanFile)){
-        const cfg=JSON.parse(fs.readFileSync(lanFile));
-        const {validateNet}=await import('../../dispatcher/engine/process.mjs');
-        validateNet(cfg);
-        lan=createService(store,{origin:cfg.origin,tls:{cert:fs.readFileSync(cfg.cert),key:fs.readFileSync(cfg.key)},system});
-        // First-time owner setup and issuer administration are restricted to the host.
-        lan.on('error',e=>{console.error('Не удалось запустить локальную сеть:',e.code);process.exit(1)});
-        await new Promise(resolve=>lan.listen(Number(new URL(cfg.origin).port),cfg.bind,resolve));
+      const listen=(server,port,host)=>new Promise((resolve,reject)=>{
+        server.once('error',reject);
+        server.listen(port,host,()=>{server.off('error',reject);resolve()});
+      });
+      try {
+        const lanFile=system && path.join(process.env.SM_SYSTEM_ROOT,'lan.json');
+        if(lanFile && fs.existsSync(lanFile)){
+          const cfg=JSON.parse(fs.readFileSync(lanFile));
+          const {validateNet}=await import('../../dispatcher/engine/process.mjs');
+          validateNet(cfg);
+          lan=createService(store,{origin:cfg.origin,tls:{cert:fs.readFileSync(cfg.cert),key:fs.readFileSync(cfg.key)},system});
+          await listen(lan,Number(new URL(cfg.origin).port),cfg.bind);
+        }
+        await listen(srv,Number(url.port)||(tls?443:80),process.env.RV_BIND || url.hostname.replace(/^\[|\]$/g,''));
+      }catch(error){
+        lan?.close();system?.close();clearInterval(timer);clearCode();throw error;
       }
+      console.log('РестоВектор · '+origin);
+      if(setupToken)console.log('Код для владельца находится в файле '+setupFile);
+      log(db,'Запуск сервера');
       let stopping = false;
       const stop = () => {
         if (stopping) return;
         stopping = true;
         clearCode();
         clearInterval(timer);
-        Promise.all([srv,lan].filter(Boolean).map(s=>new Promise(resolve=>s.close(resolve)))).then(() => {
+        Promise.all([srv,lan].filter(Boolean).map(s=>s.drain())).then(() => {
           system?.close();
           log(db, 'Остановка сервера');
           store.close();
@@ -196,7 +192,7 @@ async function main() {
   }
   store.close();
 }
-main().catch((e) => {
+await main().catch((e) => {
   console.error('РестоВектор:', e.message);
   process.exitCode = 1;
 });

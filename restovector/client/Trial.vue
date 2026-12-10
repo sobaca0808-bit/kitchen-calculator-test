@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { savedBook, publication } from './bureau-source.js';
+import { savedBook, publication, menuCard } from './bureau-source.js';
 import { api } from './api.js';
 import '../../js/calculations.js';
 import '../../js/bureau-integration.js';
@@ -48,6 +48,11 @@ watch(dish,()=>{
   price.value=r?.sellingPrice??'';
   expectedVersion.value=data.value.menu?.find(x=>x.recipe===dish.value)?.version||0;
 });
+const guestMenu=ref(null);
+async function showMenu(){
+  try{guestMenu.value=(await api('floor?view=menu')).menu}catch(e){error.value=e.message}
+}
+const photoUrl=digest=>'/api/v1/floor?photo='+encodeURIComponent(digest);
 const selected=computed(()=>data.value.orders?.find(o=>o.id===sale.value));
 const lines=computed(()=>(data.value.items||[]).filter(i=>i.sale===sale.value && i.state!=='cancelled'));
 const total=computed(()=>lines.value.reduce((sum,i)=>sum+i.price*i.servings,0));
@@ -63,6 +68,7 @@ function remember(value) {
 async function refresh(){
   try{
     data.value=await api(props.page);
+    if(guestMenu.value)await showMenu();
     if(!selected.value)sale.value=data.value.orders?.[0]?.id||'';
     if(!data.value.menu?.some(x=>x.id===recipe.value))recipe.value=data.value.menu?.[0]?.id||'';
   }catch(e){error.value=e.message}
@@ -99,16 +105,24 @@ function cents(value){
   if(!/^\d{1,10}([.,]\d{1,2})?$/.test(String(value)))throw Error('Введите сумму в рублях с точностью до копейки.');
   return Math.round(Number(String(value).replace(',','.'))*100);
 }
-function publish(){
+const publishing=ref(false);
+async function publish(){
+  if(publishing.value || busy.value || pending.value)return;
+  publishing.value=true;
   try{
     const r=currentRecipe();
     if(!r?.ingredients.length || !r.name) throw Error('Выберите техкарту с названием и составом.');
     if(createCard.value && !currentCard.value)r.id=crypto.randomUUID();
     const book=createCard.value?{products:data.value.catalog,recipes:[r]}:source.value;
-    send(publication(book,r,zone.value,r.type==='prep'?0:cents(price.value),
-      createCard.value&&!currentCard.value?0:expectedVersion.value));
-
-  }catch(e){error.value=e.message}
+    const body=publication(book,r,zone.value,r.type==='prep'?0:cents(price.value),
+      createCard.value&&!currentCard.value?0:expectedVersion.value);
+    if(integrated && !currentCard.value && r.type==='dish')body.menuCard=await menuCard(r,book);
+    if(integrated && currentCard.value && r.type==='dish'){
+      const output=globalThis.KitchenCalc.calcRecipe(book,r.id).massGrams;
+      body.menuYield=output==null?null:output/r.portions;
+    }
+    await send(body);
+  }catch(e){error.value=e.message}finally{publishing.value=false}
 }
 function pay(){
   try {const c=cents(cash.value||0);
@@ -118,7 +132,7 @@ function pay(){
   }catch(e){error.value=e.message}
 }
 function step(command,i,extra={}){
-  send({command,sale:i.sale,item:i.id,expected:i.version,...extra});
+  send({command,sale:i.sale,item:i.id,expected:i.version,observed:{state:i.state,printing:i.printing},...extra});
 }
 </script>
 <template>
@@ -145,11 +159,16 @@ function step(command,i,extra={}){
 <label>Производственная зона<select v-model="zone"><option>Кухня</option><option>Бар</option></select></label>
 <p v-if="integrated">По складским ценам{{cardKind==='prep'?' за закладку':' на порцию'}}: {{costing==null?'недостаточно данных':amount(costing*100)}}</p>
 <label v-if="createCard && cardKind!=='prep' || !createCard && source?.recipes.find(x=>x.id===dish)?.type==='dish'">Утверждённая цена за порцию, ₽<input v-model="price" inputmode="decimal" required></label>
-<button>Опубликовать версию</button>
+<button :disabled="publishing || busy || !!pending">Опубликовать версию</button>
 </form>
 <p v-for="r in data.menu" :key="r.id">{{r.name}} · версия {{r.version}} · {{r.zone}} · {{amount(r.price)}} <button v-if="integrated" @click="openVersion(r.id)">Открыть карту</button></p>
 </template>
 <template v-if="page==='floor'">
+<button type="button" @click="guestMenu?guestMenu=null:showMenu()">{{guestMenu?'Закрыть меню':'Электронное меню'}}</button>
+<section v-if="guestMenu"><h3>Электронное меню</h3><p v-if="!guestMenu.length">Опубликуйте первую техкарту.</p>
+<article v-for="r in guestMenu" :key="r.id"><strong>{{r.name}}</strong> · {{amount(r.price)}}<p>{{r.category}} {{r.description}}</p>
+<p v-if="r.yield_grams!=null">{{r.yield_grams.toLocaleString('ru')}} г на порцию</p>
+<img v-for="(photo,slot) in [r.first_photo,r.second_photo]" :key="slot" v-show="photo" :src="photo?photoUrl(photo):undefined" :alt="r.name" loading="lazy" width="128" height="96" class="dish-thumb"></article></section>
 <form @submit.prevent="send({command:'open',table})"><label>Стол<input v-model="table" list="trial-tables" required maxlength="100"></label><datalist id="trial-tables"><option v-for="t in data.tables" :key="t.id" :value="t.hall+' · '+t.name" /></datalist><button>Открыть заказ</button></form>
 </template>
 <template v-if="['floor','register'].includes(page)">
@@ -174,6 +193,7 @@ function step(command,i,extra={}){
 <label>Фактический выход, г<input type="number" v-model="grams" min="0.001" step="0.001" required></label><button>Оприходовать выход и списать сырьё</button></form>
 <label>Тестовый принтер<select v-model="outcome"><option value="success">Основной в сети</option><option value="offline">Основной недоступен, резерв в сети</option><option value="lost-ack">Ответ устройства потерян</option></select></label>
 <article v-for="i in data.items" :key="i.id"><b>{{i.zone}} · {{i.name}} × {{i.servings}}</b>
+<ul><li v-for="line in i.norms" :key="line.name">{{line.name}} · {{(line.quantity*i.servings/(line.unit==='pcs'?1:1000)).toLocaleString('ru')}} {{({g:'г',ml:'мл',pcs:'шт.'})[line.unit]}}</li></ul>
 <p v-if="i.technology">{{i.technology}}</p><p>{{i.table_name}} · {{i.comment}} · {{statuses[i.state]}} · Печать: {{statuses[i.printing]}}</p>
 <button v-if="i.printing==='queued' && i.state==='sent'" @click="step('test-print',i,{outcome})">Учебная печать</button>
 <button v-if="i.state==='sent'" @click="step('ready',i)">Готово к выдаче</button></article>
@@ -184,3 +204,7 @@ function step(command,i,extra={}){
 <p>Учебных продаж: {{data.sales}}</p><p>Выручка: {{amount(data.revenue)}}</p><p>Себестоимость по списаниям: {{amount(data.cost)}}</p><p>Валовая прибыль: {{amount(data.gross)}}</p>
 </template></fieldset></section>
 </template>
+
+<style scoped>
+.dish-thumb { object-fit:contain; max-width:100%; }
+</style>

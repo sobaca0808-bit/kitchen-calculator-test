@@ -15,7 +15,7 @@ export const shell = reactive({
   counts:{} as Record<string, string>,
 })
 type Actions = {
-  home:()=>void, selectMode:(mode:Mode)=>void, settings:()=>void, leaveSettings:()=>void,
+  home:()=>void, selectMode:(mode:Mode)=>Promise<boolean|undefined>, settings:()=>void, leaveSettings:()=>void,
   diagnostics:()=>void, showAlert:()=>void, show:(id:Tool)=>void,
 }
 let actions:Actions

@@ -10,7 +10,8 @@ export async function savedBook(){
 }
 export function publication(book, recipe, zone, price, previous){
   const prep=recipe.type==='prep';
-  const plan=globalThis.KitchenIntegration.plan(book,{recipeId:recipe.id,revision:'publish',kind:prep?'production':'sale',quantity:1,actualYield:prep?1:undefined});
+  const state=!prep && recipe.portions==null ? {...book,recipes:book.recipes.map(r=>r.id===recipe.id?{...r,portions:1}:r)} : book;
+  const plan=globalThis.KitchenIntegration.plan(state,{recipeId:recipe.id,revision:'publish',kind:prep?'production':'sale',quantity:1,actualYield:prep?1:undefined});
   const catalog=[];
   const inputs=plan.inputs.map(line=>{
     const product=book.products.find(p=>p.id===line.id);
@@ -31,4 +32,20 @@ export function publication(book, recipe, zone, price, previous){
   });
   return {command:'publish',recipe:recipe.id,name:recipe.name,kind:recipe.type,zone,price,previous,
     inputs,catalog,card:{portions:recipe.portions??1,technology:recipe.technology||''}};
+}
+
+export async function menuCard(recipe,book){
+  const ids=recipe.photoIds || (recipe.photoId?[recipe.photoId]:[]);
+  let photos=recipe.photos || (recipe.photo?[recipe.photo]:[]);
+  if(ids.some(Boolean)){
+    // Use the packaged adapters so the versioned IndexedDB name always matches the Bureau.
+    for(const name of ['storage','photos']){
+      const src='/bureau/js/'+name+'.js';
+      await import(/* @vite-ignore */src);
+    }
+    photos=await Promise.all(ids.map(id=>id?globalThis.KitchenPhotos.portablePhoto(id):null));
+  }
+  const output=recipe.actualYield??globalThis.KitchenCalc.calcRecipe(book,recipe.id).massGrams;
+  return {description:recipe.menu?.description||'',category:recipe.menu?.category||'',
+    grams:output==null?null:output/(recipe.portions||1),photos};
 }

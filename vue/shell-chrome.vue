@@ -11,6 +11,9 @@ const libraryLinks = [
   {id:'prep', name:'Полуфабрикаты', action:'Рецептуры и выход', mode:'chef'},
   {id:'products', name:'Продукты', action:'Единицы и закупочные цены', mode:'business'}
 ] as const;
+async function openLibrary(link:typeof libraryLinks[number]){
+  if((await selectMode(link.id==='products' && integrated?'chef':link.mode))!==false)show(link.id);
+}
 </script>
 <template>
   <header class="sintez-header">
@@ -26,7 +29,7 @@ const libraryLinks = [
     <div class="sintez-intro"><img class="bureau-hero-photo" :src="'assets/unified-kitchen.webp'" alt=""><h1 tabindex="-1">Рабочий стол</h1><div class="bureau-shortcuts"><button @click="desk('Конвертер')">Профессиональный конвертер</button><button @click="desk('Меню')">Электронное меню</button></div></div>
     <div class="sintez-ruler" aria-hidden="true"/>
 
-    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="selectMode(link.id==='products' && integrated ? 'chef' : link.mode); show(link.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path :d="homeIcons[link.id]"/></svg><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
+    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="openLibrary(link)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path :d="homeIcons[link.id]"/></svg><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
     <button class="sintez-resume" id="sintez-resume" data-sintez-resume type="button" hidden>Продолжить открытую работу <span aria-hidden="true">→</span></button>
   </main>
   <section id="sintez-settings" aria-labelledby="sintez-settings-title" :hidden="shell.screen !== 'settings'">

@@ -17,8 +17,8 @@ html[data-sintez-unified] #sintez-shell .unified-brand {margin-inline-end:auto;}
 html[data-sintez-unified] #sintez-home-button {display:inline-flex;align-items:center;gap:8px;font-size:1rem;}
 html[data-sintez-unified] #sintez-home-button svg {width:21px;height:21px;flex:none;}
 html[data-sintez-unified] [data-finance-only] {min-width:0;}
-html[data-sintez-unified]:not([data-sintez-workspace-mode=business]) [data-finance-only] {display:none!important;}
-html[data-sintez-unified][data-sintez-workspace-mode=chef] :is(.ingredient-head,.ingredient-row) {grid-template-columns:minmax(0,1fr) 110px 85px 44px;}
+html[data-sintez-unified]:not([data-sintez-workspace-mode=business]):not([data-system][data-sintez-workspace-mode=chef]) [data-finance-only] {display:none!important;}
+html[data-sintez-unified]:not([data-system])[data-sintez-workspace-mode=chef] :is(.ingredient-head,.ingredient-row) {grid-template-columns:minmax(0,1fr) 110px 85px 44px;}
 
 html[data-sintez-unified] .workspace-library {min-width:0;}
 html[data-sintez-unified] .workspace[data-section=dish] #library-list {height:clamp(225px,48dvh,460px);contain:layout paint;}

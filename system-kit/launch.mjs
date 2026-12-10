@@ -24,6 +24,10 @@ process.env.SM_SYSTEM_BUREAU=fileURLToPath(new URL('../Bureau/',import.meta.url)
 const action=process.argv[2]||'open';
 try{
   if(action==='stop'){await stop(root,config);console.log('Службы остановлены.')}
+  else if(action==='lan-off'){
+    if(await command(root,'ping'))throw Error('Сначала остановите службы.');
+    fs.rmSync(path.join(root,'lan.json'),{force:true});
+  }
   else if(action==='lan'){
     if(await command(root,'ping'))throw Error('Сначала завершите работу сотрудников и остановите службы.');
     const {configureLan}=await import('./lan.mjs');

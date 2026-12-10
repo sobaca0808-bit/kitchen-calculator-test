@@ -25,6 +25,7 @@ import { grants, mutate, read } from './admin.mjs';
 import { postWarehouse, stockView } from './stock.mjs';
 import { snapshot, prune } from './copies.mjs';
 
+import {menuView} from './menu.mjs';
 import { trialModules } from './trial-setup.mjs';
 import { trialView, postTrial, publishedCard } from './trial.mjs';
 
@@ -117,7 +118,10 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       )
       .get(key, now() - 900, now() - 28800);
     if (!a || (a.device && device(dk)?.id !== a.device)) problem(401, 'Требуется вход.');
-    a.rights = grants(db, a.role).filter((p) => (a.method === 'password' || operational(p)) && (!system || system.access().features.includes(p)));
+    const permit=system?.permit();
+    if(system && !permit && !a.owner)system.access();
+    a.rights = grants(db, a.role).filter(p=>(a.method==='password'||operational(p)) &&
+      (!system || (permit ? permit.features.includes(p) : a.owner && ['backups','diagnostics'].includes(p))));
     return a;
   }
   function allowed(a, mod) {
@@ -133,7 +137,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
     );
     try {
       if (req.headers.host !== url.host) problem(403, 'Адрес сервера не совпадает.');
@@ -175,7 +179,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       const raw = cookies[cookieName('device')],
         dk = /^[\da-f]{64}$/.test(raw || '') ? digest(raw) : '';
       const sk = digest(cookies[cookieName('session')] || ''),
-        b = write ? await body(req, ['/api/v1/recipes','/api/v1/warehouse'].includes(route) ? 1048576 : 16384) : {};
+        b = write ? await body(req, route==='/api/v1/recipes'?2097152:route==='/api/v1/warehouse'?1048576:16384) : {};
       const action = route.slice('/api/v1/'.length);
       const reported = req.headers['x-rv-client-version'];
       const clientVersion =
@@ -185,6 +189,10 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       if (action === 'status' && !write) {
         if (!dk) res.setHeader('Set-Cookie', cookie(cookieName('device'), token(), 31536000));
         return send({ configured: revision() > 0, version, trusted: !!device(dk) });
+      }
+      if(system && action==='professional' && !write){
+        if(!system.access().features.includes('professional'))problem(403,'Профессиональный режим отсутствует в лицензии.');
+        return send({ok:true});
       }
       if (action === 'setup' && write) {
         if (revision() || !setupToken || digest(String(b.token)) !== digest(setupToken))
@@ -226,7 +234,8 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
           );
           problem(401, 'Вход отклонён. Проверьте данные и разрешение устройства.');
         }
-        const permit=system?.access();
+        const permit=system?.permit();
+        if(system && !permit && !db.prepare('SELECT owner FROM roles WHERE id=?').get(fresh.role)?.owner)system.access();
         const session = token();
         transaction(db, () => {
           db.prepare('DELETE FROM attempts WHERE scope=?').run(account);
@@ -253,7 +262,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       if (action === 'me' && !write)
         return send({
           employee: a.employee,
-          ...(system ? {license:{until:system.access().expires_at,seats:system.access().seats,admin:a.owner && url.hostname==='127.0.0.1'?system.admin:null}} : {}),
+          ...(system ? {license:{until:system.permit()?.expires_at??null,seats:system.permit()?.seats??0,admin:a.owner && url.hostname==='127.0.0.1'?system.admin:null}} : {}),
           name: a.name,
           profession: a.profession,
           owner: !!a.owner,
@@ -297,6 +306,12 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       if (!Object.hasOwn(modules, action)) problem(404, 'Раздел отсутствует.');
       allowed(a, action);
       const trial = Object.hasOwn(trialModules, action);
+      if(action==='floor' && !write && u.searchParams.get('view')==='menu')return send({menu:menuView(db)});
+      if(action==='floor' && !write && u.searchParams.has('photo')){
+        const photo=db.prepare('SELECT mime,image FROM menu_photos WHERE digest=?').get(u.searchParams.get('photo'));
+        if(!photo)problem(404,'Фотография не найдена.');
+        res.writeHead(200,{'Content-Type':photo.mime});res.end(Buffer.from(photo.image));return;
+      }
       if (action==='recipes' && !write && u.searchParams.has('card'))return send(publishedCard(db,u.searchParams.get('card')));
       if (trial && !write) return send({...trialView(db, action, a), revision:revision()});
       if (action === 'warehouse' || action === 'kitchen') {
@@ -409,7 +424,19 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
         );
     }
   };
-  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
+  const pending=new Set();
+  function track(req,res){
+    const task=handler(req,res);
+    pending.add(task);
+    task.finally(()=>pending.delete(task));
+  }
+  const server = tls ? https.createServer(tls, track) : http.createServer(track);
+  server.drain=async()=>{
+    // Browsers may hold speculative TCP connections that have never sent a request.
+    const closed=new Promise(resolve=>server.close(resolve));
+    const deadline=setTimeout(()=>server.closeAllConnections(),2500);
+    try{await closed;await Promise.allSettled([...pending])}finally{clearTimeout(deadline)}
+  };
   server.requestTimeout = 15000;
   server.headersTimeout = 12000;
   return server;

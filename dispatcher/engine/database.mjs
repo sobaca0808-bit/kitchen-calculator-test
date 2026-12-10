@@ -30,7 +30,7 @@ export function inspect(file, deep = false) {
   const db = new DatabaseSync(clean(file), { readOnly: true });
   try {
     const schema = db.prepare('PRAGMA user_version').get().user_version;
-    need([1, 2, 3, 4].includes(schema), 'Неизвестная схема базы.');
+    need([1, 2, 3, 4, 5, 6].includes(schema), 'Неизвестная схема базы.');
     if (deep)
       need(
         db.prepare('PRAGMA integrity_check').get().integrity_check === 'ok' &&

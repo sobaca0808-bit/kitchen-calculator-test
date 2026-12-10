@@ -63,8 +63,9 @@ export async function openSystem({bureau,root,features}){
     await new Promise((ok,fail)=>admin.once('error',fail).listen(0,'127.0.0.1',ok));
     adminConfig.adminOrigin='http://127.0.0.1:'+admin.address().port;
     return {bureau,assets:new Set([...Object.keys(metadata.files),'pwa-version.json']),admin:adminConfig.adminOrigin,
+      permit(){return claims && Date.now()<claims.offline_until && Date.now()+60000>=claims.issued_at ? claims : null},
       access(){
-        if(!claims || Date.now()>=claims.offline_until || Date.now()+60000<claims.issued_at)
+        if(!this.permit())
           throw Object.assign(Error('Лицензия учебного заведения недоступна. Обратитесь к владельцу.'),{code:403});
         return claims;
       },

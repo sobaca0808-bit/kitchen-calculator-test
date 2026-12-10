@@ -7,6 +7,7 @@ import { ctrl } from './process.mjs';
 const root = process.argv[2],
   key = randomUUID() + randomUUID();
 let gated = process.argv[3] === 'closed';
+let stopping = false;
 // Block application traffic until the manager verifies the migrated installation.
 for (const type of [http.Server, https.Server]) {
   const emit = type.prototype.emit;
@@ -36,8 +37,10 @@ const control = net.createServer((socket) => {
       if (q.key !== key) return socket.end();
       if (q.verb === 'open') gated = false;
       socket.end('ok');
-      if (q.verb === 'stop') {
-        control.close();
+      if (q.verb === 'stop' && !stopping) {
+        stopping = true;
+        // Keep answering the manager until requests drain and SQLite releases its lease.
+        control.unref();
         process.emit('SIGTERM');
       }
     } catch {

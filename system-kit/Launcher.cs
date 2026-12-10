@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 class SystemWindow : Form {
     readonly string folder = AppDomain.CurrentDomain.BaseDirectory;
-    readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SintezMery","System-1");
+    readonly string root = Environment.GetEnvironmentVariable("SM_SYSTEM_ROOT") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SintezMery","System-1");
     readonly Label state = new Label {AutoSize=true,MaximumSize=new Size(500,0),Text="Проверка служб…"};
     readonly FlowLayoutPanel panel = new FlowLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(14),AutoScroll=true};
     string url;
@@ -28,6 +28,10 @@ class SystemWindow : Form {
         ActionButton("Центр лицензирования",async()=>{await Task.Yield();OpenUrl(File.ReadAllText(Path.Combine(root,"Data","license-admin-url.txt")));});
         ActionButton("Доступ владельца центра",async()=>{await Task.Yield();OpenFile("Licensing","owner.txt");});
         ActionButton("Локальная сеть",async()=>await Network());
+        ActionButton("Только этот компьютер",async()=>{
+            if(MessageBox.Show("Отключить сетевые рабочие места и перезапустить локальное Бюро?",Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            await Command("stop");await Command("lan-off");await Open();
+        });
         ActionButton("Остановить службы",async()=>{
             if(MessageBox.Show("Завершить обслуживание всех рабочих мест?",Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             state.Text=await Command("stop");

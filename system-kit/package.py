@@ -29,7 +29,7 @@ def stage(target):
         shutil.copy2(ROOT/file,target/file)
     for file in (ROOT/'licensing').glob('*.mjs'):
         shutil.copy2(file,target/'licensing'/file.name)
-    build={'product':'СИНТЕЗ МЕРЫ','version':'1.0.0','commit':sha,'schema':5,
+    build={'product':'СИНТЕЗ МЕРЫ','version':'1.0.0','commit':sha,'schema':6,
            'node':'24.22.3','licenseEnvironment':'test','equipment':'training'}
     for dest in ['build.json','licensing/build-info.json']:
         (target/dest).write_text(json.dumps(build,ensure_ascii=False),encoding='utf-8')
