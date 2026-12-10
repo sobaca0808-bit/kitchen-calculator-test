@@ -7,7 +7,7 @@ import os from 'node:os';
 import { beforeStockMigration, seedProduction } from './stock-setup.mjs';
 import { trialModules, seedTrial, grantTrialDefaults } from './trial-setup.mjs';
 export const version = '1.0.0';
-export const operational = (p) => ['workplace', 'warehouse', 'kitchen', 'floor', 'production'].includes(p);
+export const operational = (p) => ['workplace', 'warehouse', 'kitchen', 'floor', 'production', 'bar'].includes(p);
 export const now = () => Math.floor(Date.now() / 1000);
 export const id = randomUUID;
 export const token = () => randomBytes(32).toString('hex');
@@ -106,8 +106,8 @@ export function openStore(
     const schema = db.prepare('PRAGMA user_version').get().user_version;
     const copies = path.resolve(process.env.RV_BACKUPS || path.join(dir, 'backups'));
     fs.mkdirSync(copies, { recursive: true, mode: 0o700 });
-    if (![0, 1, 2, 3, 4].includes(schema)) throw Error('Версия базы несовместима с сервером.');
-    if (schema > 0 && schema < 4) beforeStockMigration(db, copies, schema);
+    if (![0, 1, 2, 3, 4, 5].includes(schema)) throw Error('Версия базы несовместима с сервером.');
+    if (schema > 0 && schema < 5) beforeStockMigration(db, copies, schema);
     if (schema < 4)
       transaction(db, () => {
         if (schema === 0)
@@ -122,6 +122,10 @@ export function openStore(
           log(db, 'Обновление базы до схемы 4');
         }
       });
+    if(schema<5) transaction(db,()=>{
+      db.exec(fs.readFileSync(new URL('./system.sql',import.meta.url),'utf8'));
+      if(db.prepare('SELECT 1 FROM servers').get())db.exec(fs.readFileSync(new URL('./system-grants.sql',import.meta.url),'utf8'));
+    });
     return {
       dir,
       copies,

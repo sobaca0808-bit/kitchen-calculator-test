@@ -1,0 +1,58 @@
+name: Unified system Windows acceptance
+on:
+  push:
+    branches: [integration/sintez-system-1.0]
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm --prefix licensing ci
+      - run: npm run build:vue
+      - run: npm --prefix restovector run build
+      - name: Build native launcher and verify kit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $csc=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:Microsoft.CSharp.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:dispatcher/win/dispatcher.ico /out:Sintez-Mery.exe system-kit/Launcher.cs
+          if ($LASTEXITCODE) { exit 1 }
+          $app=Start-Process .\Sintez-Mery.exe --smoke -Wait -PassThru
+          if($app.ExitCode){exit 1}
+          npm pack node-win-x64@24.22.3 --pack-destination "$env:RUNNER_TEMP" --silent
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE' -OutFile "$env:RUNNER_TEMP/node-license"
+          python system-kit/package.py --runtime "$env:RUNNER_TEMP/node-win-x64-24.22.3.tgz" --node-license "$env:RUNNER_TEMP/node-license" --launcher Sintez-Mery.exe --out output
+          if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive (Get-ChildItem output/*.zip).FullName "$env:RUNNER_TEMP/kit"
+          $env:SM_SYSTEM_ROOT="$env:RUNNER_TEMP/system-user"
+          Push-Location "$env:RUNNER_TEMP/kit"
+          try {
+            $url=(& .\node.exe system-kit/launch.mjs open)
+            if ($LASTEXITCODE) { exit 1 }
+            if ((Invoke-WebRequest $url).Content -notmatch 'data-system="1"'){throw 'Bureau unavailable'}
+            $business=([uri]::new([uri]$url,'/business/')).AbsoluteUri
+            if ((Invoke-WebRequest $business).Content -notmatch 'РестоВектор'){throw 'Business unavailable'}
+          } finally {
+            .\node.exe system-kit/launch.mjs stop
+            if($LASTEXITCODE){throw 'Shutdown failed'}
+            Pop-Location
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sintez-Mery-1.0-win-x64
+          path: output/*.zip

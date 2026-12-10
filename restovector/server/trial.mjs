@@ -1,3 +1,4 @@
+import { postWarehouse, stockView } from './stock.mjs';
 import { id, label, now, problem, log } from './db.mjs';
 
 const limit = 1_000_000_000_000;
@@ -13,15 +14,17 @@ const openItems = `SELECT i.id,i.sale,i.servings,i.comment,i.state,r.name,r.zone
  FROM order_items i JOIN dining_orders o ON o.id=i.sale JOIN recipe_versions r ON r.id=i.recipe_version
  WHERE o.state='open'`;
 export function trialView(db, page, actor) {
+  if (page === 'equipment') return {jobs:db.prepare('SELECT zone,device,state,count(*) jobs FROM print_jobs GROUP BY zone,device,state ORDER BY zone').all()};
   if (page === 'management') return db.prepare(`SELECT count(*) sales,
     coalesce(sum(cash+card),0) revenue,coalesce(sum(cost),0) cost,
     coalesce(sum(cash+card-cost),0) gross FROM test_payments`).get();
   if (page === 'recipes') return {menu:db.prepare(currentMenu).all(),
+    catalog:stockView(db,'warehouse',new URLSearchParams({view:'export'})).products.filter(p=>!db.prepare('SELECT 1 FROM prep_versions WHERE product=? LIMIT 1').get(p.id)),
     products:db.prepare('SELECT id,name,unit,combined FROM stock_products ORDER BY name').all()};
-  if (page === 'production') return {preparations:db.prepare(currentMenu).all().filter(r=>r.prep).map(({price,...item})=>item),items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
-    r.zone,r.name,o.table_name,o.version,p.state printing FROM order_items i
+  if (page === 'production' || page === 'bar') return {preparations:db.prepare(currentMenu).all().filter(r=>r.prep && (r.zone==='Бар')===(page==='bar')).map(({price,...item})=>item),items:db.prepare(`SELECT i.id,i.sale,i.servings,i.comment,i.state,
+    r.zone,r.name,o.table_name,o.version,p.state printing,c.technology FROM order_items i
     JOIN recipe_versions r ON r.id=i.recipe_version JOIN dining_orders o ON o.id=i.sale
-    JOIN print_jobs p ON p.id=i.id WHERE o.state='open' AND i.state IN ('sent','ready') ORDER BY i.rowid`).all()};
+    JOIN print_jobs p ON p.id=i.id LEFT JOIN published_cards c ON c.version_id=r.id WHERE o.state='open' AND i.state IN ('sent','ready') AND (r.zone='Бар')=? ORDER BY i.rowid`).all(Number(page==='bar'))};
   const own = page === 'floor' && !actor.owner;
   return {orders:db.prepare("SELECT * FROM dining_orders WHERE state='open'" + (own?' AND employee=?':'') + ' ORDER BY rowid').all(...(own?[actor.employee]:[])),
     items:db.prepare(openItems+(own?' AND o.employee=?':'')+' ORDER BY i.rowid').all(...(own?[actor.employee]:[])),
@@ -30,6 +33,11 @@ export function trialView(db, page, actor) {
 function publish(db,b,a) {
   const recipe=label(b.recipe,200), zone=label(b.zone), name=label(b.name,300);
   if (!Array.isArray(b.inputs)||!b.inputs.length||b.inputs.length>250) problem(400,'Проверьте состав техкарты.');
+  if (b.catalog?.length) {
+    if(!Array.isArray(b.catalog) || b.catalog.some(p=>!b.inputs.some(i=>i.id===p?.id)))
+      problem(400,'Справочник должен содержать только сырьё этой карты.');
+    postWarehouse(db,{command:'catalog',products:b.catalog},a);
+  }
   const seen=new Set();
   const inputs=b.inputs.map(line=>{
     if (!line || typeof line.id!=='string' || seen.has(line.id)) problem(400,'Повтор или ошибка в составе.');
@@ -47,6 +55,12 @@ function publish(db,b,a) {
   if (b.previous!==prior) problem(409,'Техкарта изменилась. Сверьте опубликованную версию.');
   const key=id();
   db.prepare('INSERT INTO recipe_versions VALUES(?,?,?,?,?,?,?,?,?)').run(key,recipe,prior+1,name,zone,integer(b.price),JSON.stringify(inputs),a.employee,now());
+  if(b.card){
+    const portions=b.card.portions, technology=b.card.technology??'';
+    if(typeof technology!=='string' || technology.length>50000 || !Number.isFinite(portions)|| portions<=0)
+      problem(400,'Проверьте технологию и число порций.');
+    db.prepare('INSERT INTO published_cards VALUES(?,?,?)').run(key,technology,portions);
+  }
   const prep=b.kind==='prep';
   if(prior) {
     const old=db.prepare('SELECT EXISTS(SELECT 1 FROM prep_versions WHERE version_id=id) prep FROM recipe_versions WHERE recipe=? AND version=?').get(recipe,prior);
@@ -75,9 +89,10 @@ function consume(db,line,scale) {
       WHERE place='kitchen' AND product=?`).run(quantity,pieces,cents,line.id);
     return {quantity,pieces,cents};
 }
-function produce(db,b,actor) {
+function produce(db,b,actor,page) {
   const v=db.prepare('SELECT r.*,p.product FROM recipe_versions r JOIN prep_versions p ON p.version_id=r.id WHERE r.id=?').get(label(b.recipeVersion));
   if(!v)problem(404,'Версия полуфабриката не найдена.');
+  if((v.zone==='Бар')!==(page==='bar')) problem(403,'Полуфабрикат другого рабочего места.');
   const batches=integer(b.batches,1,1000), output=integer(b.output,1);
   const uses=JSON.parse(v.inputs).map(line=>({id:line.id,...consume(db,line,batches)}));
   const cost=integer(uses.reduce((sum,row)=>sum+row.cents,0));
@@ -107,7 +122,8 @@ function closeSale(db,order,b,actor) {
   db.prepare("UPDATE dining_orders SET state='closed' WHERE id=?").run(order.id);
 }
 export function postTrial(db,page,b,a) {
-  if(page==='production' && b.command==='produce') return produce(db,b,a);
+  const station=page==='production'||page==='bar';
+  if(station && b.command==='produce') return produce(db,b,a,page);
   if(page==='management' && b.command==='table'){
     db.prepare('INSERT INTO dining_tables VALUES(?,?,?,?)').run(b.operation,label(b.hall),label(b.name),integer(b.seats,1));
     log(db,'Добавление стола',a,b.operation); return {id:b.operation};
@@ -119,7 +135,7 @@ export function postTrial(db,page,b,a) {
     log(db,'Открытие заказа',a,key);
     return {id:key,version:1};
   }
-  if (!['floor','production','register'].includes(page) || typeof b.sale!=='string') problem(400,'Неизвестная команда.');
+  if (!['floor','production','bar','register'].includes(page) || typeof b.sale!=='string') problem(400,'Неизвестная команда.');
   const order=db.prepare('SELECT * FROM dining_orders WHERE id=?').get(b.sale);
   if (!order) problem(404,'Заказ не найден.');
   if (page==='floor' && !a.owner && a.employee!==order.employee) problem(403,'Заказ закреплён за другим официантом.');
@@ -138,7 +154,9 @@ export function postTrial(db,page,b,a) {
   } else {
     const item=db.prepare('SELECT * FROM order_items WHERE id=? AND sale=?').get(label(b.item),order.id);
     if(!item) problem(404,'Позиция заказа не найдена.');
-    if (page==='production' && b.command==='test-print') {
+    if(station && (db.prepare('SELECT zone FROM recipe_versions WHERE id=?').get(item.recipe_version).zone==='Бар')!==(page==='bar'))
+      problem(403,'Позиция направлена на другое рабочее место.');
+    if (station && b.command==='test-print') {
       const job=db.prepare('SELECT * FROM print_jobs WHERE id=?').get(item.id);
       if (job.state!=='queued' || item.state!=='sent') problem(409,'Печать уже обрабатывалась. Требуется сверка.');
       if (!['success','offline','lost-ack'].includes(b.outcome)) problem(400,'Выберите результат тестового адаптера.');
@@ -146,7 +164,7 @@ export function postTrial(db,page,b,a) {
       const device=b.outcome==='offline'?'РЕЗЕРВНАЯ ПЕЧАТЬ · '+job.zone:job.zone;
       db.prepare('UPDATE print_jobs SET state=?,device=? WHERE id=?').run(state,device,job.id);
     } else {
-      const next = page==='production' && b.command==='ready' && item.state==='sent' ? 'ready'
+      const next = station && b.command==='ready' && item.state==='sent' ? 'ready'
         : page==='floor' && b.command==='serve' && item.state==='ready' ? 'served'
         : page==='floor' && b.command==='cancel-item' && item.state==='sent' ? 'cancelled' : null;
       if (!next) problem(409,'Команда недоступна на этом этапе.');

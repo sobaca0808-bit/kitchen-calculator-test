@@ -30,6 +30,7 @@ import { trialView, postTrial } from './trial.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
+  '.json':'application/json', '.webp':'image/webp', '.ico':'image/x-icon', '.jpg':'image/jpeg',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
   '.js': 'text/javascript',
@@ -57,7 +58,7 @@ async function body(req, maxSize) {
     problem(400, 'Ожидается объект.');
   return parsed;
 }
-export function createService(store, { origin, tls, setupToken, onSetup }) {
+export function createService(store, { origin, tls, setupToken, onSetup, system }) {
   const { db } = store,
     url = new URL(origin);
   if (
@@ -116,7 +117,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       )
       .get(key, now() - 900, now() - 28800);
     if (!a || (a.device && device(dk)?.id !== a.device)) problem(401, 'Требуется вход.');
-    a.rights = grants(db, a.role).filter((p) => a.method === 'password' || operational(p));
+    a.rights = grants(db, a.role).filter((p) => (a.method === 'password' || operational(p)) && (!system || system.access().features.includes(p)));
     return a;
   }
   function allowed(a, mod) {
@@ -143,7 +144,17 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (write && req.headers.origin !== origin) problem(403, 'Неверный источник запроса.');
       if (!route.startsWith('/api/v1/')) {
         if (write) problem(405, 'Метод недоступен.');
-        const name = route === '/' ? 'index.html' : route.slice(1);
+        if(system && route==='/') { res.writeHead(302,{Location:'/bureau/'}).end(); return; }
+        if(system && route.startsWith('/bureau/')) {
+          const asset=route.slice('/bureau/'.length)||'index.html';
+          if(!system.assets.has(asset)) problem(404,'Файл Бюро не найден.');
+          // Vue editors set inline layout styles and display local photo blobs.
+          res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+          res.setHeader('Content-Type',mime[path.extname(asset)]||'application/octet-stream');
+          fs.createReadStream(path.join(system.bureau,asset)).on('error',()=>res.destroy()).pipe(res);
+          return;
+        }
+        const name = route === '/' || (system && route === '/business/') ? 'index.html' : route.slice(1);
         if (
           !/^(index\.html|sw\.js|manifest\.webmanifest|icon-(192|512)\.png|assets\/[\w.-]+)$/.test(
             name,
@@ -164,7 +175,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       const raw = cookies[cookieName('device')],
         dk = /^[\da-f]{64}$/.test(raw || '') ? digest(raw) : '';
       const sk = digest(cookies[cookieName('session')] || ''),
-        b = write ? await body(req, route === '/api/v1/warehouse' ? 1048576 : 16384) : {};
+        b = write ? await body(req, ['/api/v1/recipes','/api/v1/warehouse'].includes(route) ? 1048576 : 16384) : {};
       const action = route.slice('/api/v1/'.length);
       const reported = req.headers['x-rv-client-version'];
       const clientVersion =
@@ -215,11 +226,13 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
           );
           problem(401, 'Вход отклонён. Проверьте данные и разрешение устройства.');
         }
+        const permit=system?.access();
         const session = token();
         transaction(db, () => {
           db.prepare('DELETE FROM attempts WHERE scope=?').run(account);
           db.prepare('UPDATE attempts SET failures=max(0,failures-1) WHERE scope=?').run(address);
           db.prepare('DELETE FROM sessions WHERE digest=?').run(sk);
+          if (permit && db.prepare('SELECT count(*) n FROM sessions WHERE seen>? AND created>?').get(now()-900,now()-28800).n>=permit.seats) problem(409,'Достигнут предел рабочих мест лицензии.');
           db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?)').run(
             digest(session),
             u.employee,
@@ -240,6 +253,7 @@ export function createService(store, { origin, tls, setupToken, onSetup }) {
       if (action === 'me' && !write)
         return send({
           employee: a.employee,
+          ...(system ? {license:{until:system.access().expires_at,seats:system.access().seats,admin:a.owner && url.hostname==='127.0.0.1'?system.admin:null}} : {}),
           name: a.name,
           profession: a.profession,
           owner: !!a.owner,

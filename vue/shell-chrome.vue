@@ -3,7 +3,8 @@ import { shell, home, show, selectMode, settings, leaveSettings, diagnostics, sh
 function connections(){return (globalThis as any).KitchenBureauDesk?.integrations?.list()||[]}
 function exportTxt(){(globalThis as any).KitchenBureauDesk.exportTxt()}
 function desk(entry:string){(globalThis as any).KitchenOpenDesk(entry)}
-const modes = [{id:'home',name:'Для дома'},{id:'chef',name:'Для повара'},{id:'business',name:'Для бизнеса'}] as const;
+const integrated = !!document.documentElement.dataset.system;
+const modes = [{id:'home',name:'Для дома'},{id:'chef',name:integrated?'Профессионал':'Для повара'},{id:'business',name:'Для бизнеса'}] as const;
 const homeIcons = {recipes:'M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1V4Zm10 1v15',prep:'m2 8 10-5 10 5-10 5L2 8Zm0 5 10 5 10-5M2 17l10 5 10-5',products:'M3 9h18l-2 12H5L3 9Zm3 0 4-7m8 7-4-7M9 12v5m6-5v5'};
 const libraryLinks = [
   {id:'recipes', name:'Мои рецепты', action:'Открыть библиотеку', mode:'chef'},
@@ -25,7 +26,7 @@ const libraryLinks = [
     <div class="sintez-intro"><img class="bureau-hero-photo" :src="'assets/unified-kitchen.webp'" alt=""><h1 tabindex="-1">Рабочий стол</h1><div class="bureau-shortcuts"><button @click="desk('Конвертер')">Профессиональный конвертер</button><button @click="desk('Меню')">Электронное меню</button></div></div>
     <div class="sintez-ruler" aria-hidden="true"/>
 
-    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="selectMode(link.mode); show(link.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path :d="homeIcons[link.id]"/></svg><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
+    <div class="bureau-library-links"><button v-for="link in libraryLinks" :key="link.id" @click="selectMode(link.id==='products' && integrated ? 'chef' : link.mode); show(link.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path :d="homeIcons[link.id]"/></svg><strong>{{link.name}}</strong><small>{{link.action}} →</small></button></div>
     <button class="sintez-resume" id="sintez-resume" data-sintez-resume type="button" hidden>Продолжить открытую работу <span aria-hidden="true">→</span></button>
   </main>
   <section id="sintez-settings" aria-labelledby="sintez-settings-title" :hidden="shell.screen !== 'settings'">

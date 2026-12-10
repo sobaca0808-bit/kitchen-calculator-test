@@ -72,6 +72,10 @@
     return true;
   }
   function select(next){
+    if(next==='business' && document.documentElement.dataset.system){
+      if(nav.park())location.assign('/business/');
+      return;
+    }
     if(!P.valid(next)||!nav.start(next))return;
     mode=next;active='recipes';paint();notice('');window.scrollTo(0,0);
     $('#section-title').tabIndex=-1;$('#section-title').focus({preventScroll:true});

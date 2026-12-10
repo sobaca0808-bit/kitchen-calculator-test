@@ -32,6 +32,7 @@ FINANCE_NAMES = dict(zip(FILES,['kitchen-calculator-finance-preview-v1','kitchen
 VUE_ID = '/kitchen-calculator-test/sintez-vue/'
 VUE_BUILDS = {
     'vue': ('vue-experiment', VUE_ID, 'Эксперимент Vue'),
+    'system': ('system-1', '/bureau/', 'Единая система 1.0'),
     'bureau-12': ('bureau-12', '/kitchen-calculator-test/bureau-1-2/', 'Кухонное бюро 1.2'),
     'vue-integration': ('vue-integration', '/kitchen-calculator-test/sintez-vue3/', 'Единая сборка Vue 3'),
 }
@@ -86,7 +87,9 @@ def package(output,source,target='preview',root=ROOT):
     html=(output/'index.html').read_text()
     if vue_build:
         html = add_vue(output, root, html)
-        if target == 'bureau-12':
+        if target in {'bureau-12','system'}:
+            if target == 'system':
+                html = html.replace('<html lang="ru"', '<html lang="ru" data-system="1"')
             shutil.copyfile(root/'assets/bureau-measuring-jug.webp',output/'assets/bureau-measuring-jug.webp')
             html=html.replace('</head>', '<link rel="preload" as="image" href="assets/bureau-measuring-jug.webp">\n</head>')
             modules = ['js/bureau-integration.js', 'js/bureau-report.js']

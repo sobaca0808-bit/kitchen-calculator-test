@@ -49,7 +49,8 @@ process.argv = [process.execPath, path.join(process.env.SM_PROGRAM, profile.entr
 await import(pathToFileURL(path.join(process.env.SM_PROGRAM, profile.entry)).href);
 if (!process.exitCode)
   control.listen(0, '127.0.0.1', () => atomic(ctrl(root), { port: control.address().port, key }));
-if (!process.exitCode) {
+// The integrated host uses the restaurant scheduler in start.mjs.
+if (!process.exitCode && !process.env.SM_SYSTEM_ROOT) {
   const { run } = await import('./manager.mjs');
   setInterval(() => run(root, 'scheduled').catch(() => {}), 60000).unref();
 }

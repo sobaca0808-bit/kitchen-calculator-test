@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { openStore, now, id, secret, token, log, bootstrap, transaction } from './db.mjs';
+import { openStore, modules, now, id, secret, token, log, bootstrap, transaction } from './db.mjs';
 import { createService } from './http.mjs';
 import { restore, snapshot, prune, recoverFile } from './copies.mjs';
 process.umask(0o077);
@@ -29,11 +29,16 @@ async function main() {
       fs.rmSync(setupFile, { force: true });
       if (setupToken) fs.writeFileSync(setupFile, setupToken + '\n', { flag: 'wx', mode: 0o600 });
       const clearCode = () => fs.rmSync(setupFile, { force: true });
-      const srv = createService(store, { origin, tls, setupToken, onSetup: clearCode });
+      const system=process.env.SM_SYSTEM_ROOT ? await (await import('../../system-kit/system.mjs')).openSystem({
+        root:process.env.SM_SYSTEM_ROOT, bureau:process.env.SM_SYSTEM_BUREAU, features:Object.keys(modules)
+      }) : null;
+      const srv = createService(store, { origin, tls, setupToken, onSetup: clearCode,system });
+      if(system)fs.writeFileSync(path.join(store.dir,'license-admin-url.txt'),system.admin,{mode:0o600});
       srv.on('error', (e) => {
         console.error('Ошибка запуска:', e.code);
         process.exitCode = 1;
         clearInterval(timer);
+        system?.close();
         store.close();
       });
       const timer = setInterval(() => {
@@ -66,13 +71,25 @@ async function main() {
           log(db, 'Запуск сервера');
         },
       );
+      let lan=null;
+      const lanFile=system && path.join(process.env.SM_SYSTEM_ROOT,'lan.json');
+      if(lanFile && fs.existsSync(lanFile)){
+        const cfg=JSON.parse(fs.readFileSync(lanFile));
+        const {validateNet}=await import('../../dispatcher/engine/process.mjs');
+        validateNet(cfg);
+        lan=createService(store,{origin:cfg.origin,tls:{cert:fs.readFileSync(cfg.cert),key:fs.readFileSync(cfg.key)},system});
+        // First-time owner setup and issuer administration are restricted to the host.
+        lan.on('error',e=>{console.error('Не удалось запустить локальную сеть:',e.code);process.exit(1)});
+        await new Promise(resolve=>lan.listen(Number(new URL(cfg.origin).port),cfg.bind,resolve));
+      }
       let stopping = false;
       const stop = () => {
         if (stopping) return;
         stopping = true;
         clearCode();
         clearInterval(timer);
-        srv.close(() => {
+        Promise.all([srv,lan].filter(Boolean).map(s=>new Promise(resolve=>s.close(resolve)))).then(() => {
+          system?.close();
           log(db, 'Остановка сервера');
           store.close();
         });

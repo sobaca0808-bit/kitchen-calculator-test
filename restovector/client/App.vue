@@ -4,6 +4,7 @@ import { api } from './api.js';
 const Trial = defineAsyncComponent(() => import('./Trial.vue'));
 const Stock = defineAsyncComponent(() => import('./Stock.vue'));
 const Admin = defineAsyncComponent(() => import('./Admin.vue'));
+const integrated = location.pathname === '/business/';
 const status = ref(null),
   me = ref(null),
   offline = ref(false),
@@ -133,7 +134,7 @@ onUnmounted(() => {
     <header>
       <div>
         <small>СИНТЕЗ МЕРЫ</small>
-        <h1>РестоВектор</h1>
+        <h1>РестоВектор</h1><a v-if="integrated" href="/bureau/">← Кухонное бюро</a>
       </div>
       <label
         >Оформление<select v-model="theme" @change="paint">
@@ -186,6 +187,9 @@ onUnmounted(() => {
       </section>
       <section v-if="!page">
         <h2>Рабочее пространство</h2>
+        <p v-if="me.license">Учебная лицензия · до {{ new Date(me.license.until).toLocaleDateString('ru') }} · {{me.license.seats}} рабочих мест</p>
+        <a v-if="me.owner && me.license?.admin" :href="me.license.admin" target="_blank" rel="noopener">Центр лицензирования</a>
+        <a v-if="integrated && me.rights.includes('recipes')" href="/bureau/?mode=business&amp;section=dish&amp;tool=calculator">Калькулятор и технологические карты</a>
         <div class="grid">
           <button v-for="r in me.rights" :key="r" @click="page = r">{{ me.modules[r] }}</button>
         </div>
@@ -200,7 +204,7 @@ onUnmounted(() => {
       <template v-else
         ><button @click="leave() && (page = '')">← Рабочее пространство</button
         ><component
-          :is="['warehouse', 'kitchen'].includes(page) ? Stock : ['recipes','floor','production','register','management'].includes(page) ? Trial : Admin"
+          :is="['warehouse', 'kitchen'].includes(page) ? Stock : ['recipes','floor','production','bar','register','management','equipment'].includes(page) ? Trial : Admin"
           :key="me.employee + page"
           :page="page"
           :me="me"
