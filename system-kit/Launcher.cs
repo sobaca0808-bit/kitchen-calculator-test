@@ -59,8 +59,9 @@ class SystemWindow : Form {
             if(!(hasUser && hasSystem && hasAdmins))throw new UnauthorizedAccessException("Отсутствуют обязательные разрешения NTFS.");
             return 0;
         }catch(Exception e){
-            Console.OutputEncoding=new UTF8Encoding(false);
-            Console.Error.WriteLine(e.Message+" (HRESULT 0x"+e.HResult.ToString("X8")+")");
+            using(var error=new StreamWriter(Console.OpenStandardError(),new UTF8Encoding(false))){
+                error.WriteLine(e.Message+" (HRESULT 0x"+e.HResult.ToString("X8")+")");
+            }
             return 1;
         }
     }

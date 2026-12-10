@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {spawnSync} = require('node:child_process');
+const {spawn,spawnSync} = require('node:child_process');
 const [kit, report] = process.argv.slice(2);
 const env = {...process.env, PSExecutionPolicyPreference: 'Restricted'};
 delete env.SM_SYSTEM_ROOT;
@@ -44,15 +44,31 @@ function verifyAcl(dir){
     {SM_PRIVATE_PATH:path.join(env.TEMP,'Контроль старой версии')});
   assert.notEqual(baseline.status,0);
   assert.match(baseline.stderr,/PSSecurityException|UnauthorizedAccess/);
+  const windows=[];
+  async function openWindow(){
+    const child=spawn(path.join(kit,'Sintez-Mery.exe'),[],{cwd:kit,env,stdio:'ignore'});
+    windows.push(child);
+    for(let n=0;n<100;n++){
+      if(child.exitCode!==null)throw Error('Launcher exited before startup: '+child.exitCode);
+      try{
+        const {origin}=JSON.parse(fs.readFileSync(path.join(root,'network.json'),'utf8'));
+        const url=origin+'/bureau/';
+        const response=await fetch(url,{signal:AbortSignal.timeout(1000)});
+        if(response.ok && (await response.text()).includes('data-system="1"'))return url;
+      }catch{}
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    throw Error('Native launcher did not open the extracted Bureau');
+  }
   let started=false;
   try{
-    const url=ok(process.execPath,[launch,'open']);started=true;
+    const url=await openWindow();started=true;
     assert.equal((await fetch(url)).status,200);
     verifyAcl(root);verifyAcl(path.join(root,'Config','SM-Dispatcher'));
     const network=fs.readFileSync(path.join(root,'network.json'),'utf8');
     const marker=path.join(root,'маркер проверки.txt');fs.writeFileSync(marker,'первый запуск',{flag:'wx'});
     ok(process.execPath,[launch,'stop']);started=false;
-    assert.equal(ok(process.execPath,[launch,'open']),url);started=true;
+    assert.equal(await openWindow(),url);started=true;
     assert.equal((await fetch(url)).status,200);
     assert.equal(fs.readFileSync(marker,'utf8'),'первый запуск');
     assert.equal(fs.readFileSync(path.join(root,'network.json'),'utf8'),network);
@@ -62,6 +78,9 @@ function verifyAcl(dir){
     assert.notEqual(denied.status,0);
     assert.ok(denied.stderr.includes(unsafe) && /HRESULT 0x[0-9A-F]{8}/.test(denied.stderr),denied.stderr);
     assert.equal(fs.existsSync(path.join(unsafe,'network.json')),false);
-  }finally{if(started)ok(process.execPath,[launch,'stop'])}
+  }finally{
+    for(const child of windows)child.kill();
+    if(started)ok(process.execPath,[launch,'stop']);
+  }
   fs.writeFileSync(report,'PASS standard user; Cyrillic profile and program paths with spaces; previous Restricted failure; first and second launch; protected ACL; retained data; diagnostic');
 })().catch(err=>{fs.writeFileSync(report,err.stack);process.exitCode=1});
