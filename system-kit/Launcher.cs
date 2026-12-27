@@ -205,10 +205,14 @@ class SystemWindow : Form {
                 var a=choice.SelectedItem as Adapter;
                 var arg=(verb=="lan-auto"||verb=="lan-restore")&&a!=null?" "+Quote(a.IP):"";
                 layout.Enabled=false;
-                try{data=Parse(await Command(verb+arg));}
-                catch(Exception e){
-                    MessageBox.Show(dialog,e.Message,dialog.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
-                    try{data=Parse(await Command("lan-status"));}catch{}
+                try{
+                    string failure=null;
+                    try{data=Parse(await Command(verb+arg));}
+                    catch(Exception e){failure=e.Message;}
+                    if(failure!=null){
+                        MessageBox.Show(dialog,failure,dialog.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                        try{data=Parse(await Command("lan-status"));}catch{}
+                    }
                 }finally{layout.Enabled=true;refresh();}
             };
             Func<string,Func<Task>,Button> button=(caption,action)=>{
