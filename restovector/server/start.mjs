@@ -4,6 +4,7 @@ import { openStore, modules, now, id, secret, token, log, bootstrap, transaction
 import { createService } from './http.mjs';
 import { restore, snapshot, prune, recoverFile } from './copies.mjs';
 process.umask(0o077);
+export let systemControl=null;
 async function main() {
   if(fs.existsSync(new URL('../../build.json',import.meta.url)) && !process.env.SM_SYSTEM_ROOT && (process.argv[2]||'serve')==='serve')
     throw Error('Для запуска комплекта откройте Диспетчер.');
@@ -57,23 +58,50 @@ async function main() {
           console.error('Не удалось выполнить обслуживание базы.');
         }
       }, 60000);
-      let lan=null;
+      let lan=null,lanProblem='',lanOrigin='',clients=new Map();
       const listen=(server,port,host)=>new Promise((resolve,reject)=>{
         server.once('error',reject);
         server.listen(port,host,()=>{server.off('error',reject);resolve()});
       });
+      // LAN is optional: an absent adapter, expired certificate or occupied port must
+      // not prevent the original loopback origin from opening the restaurant database.
       try {
-        const lanFile=system && path.join(process.env.SM_SYSTEM_ROOT,'lan.json');
-        if(lanFile && fs.existsSync(lanFile)){
-          const cfg=JSON.parse(fs.readFileSync(lanFile));
-          const {validateNet}=await import('../../dispatcher/engine/process.mjs');
-          validateNet(cfg);
-          lan=createService(store,{origin:cfg.origin,tls:{cert:fs.readFileSync(cfg.cert),key:fs.readFileSync(cfg.key)},system});
-          await listen(lan,Number(new URL(cfg.origin).port),cfg.bind);
-        }
         await listen(srv,Number(url.port)||(tls?443:80),process.env.RV_BIND || url.hostname.replace(/^\[|\]$/g,''));
-      }catch(error){
-        lan?.close();system?.close();clearInterval(timer);clearCode();throw error;
+      }catch(error){system?.close();clearInterval(timer);clearCode();throw error}
+      if(system){
+        const {readLan,validateLan,activity,ensureClosed}=await import('../../system-kit/lan.mjs');
+        const {localPeer}=await import('../../dispatcher/engine/lan-network.mjs');
+        try{
+          const cfg=readLan(process.env.SM_SYSTEM_ROOT);
+          if(cfg){
+            const adapter=validateLan(cfg);
+            lan=createService(store,{origin:cfg.origin,tls:{cert:fs.readFileSync(cfg.cert),key:fs.readFileSync(cfg.key)},system,
+              peerAllowed:peer=>localPeer(peer,adapter.ip,adapter.mask),
+              onClient:peer=>{clients.set(peer,Date.now());if(clients.size>256)clients.delete(clients.keys().next().value)}});
+            await listen(lan,Number(new URL(cfg.origin).port),cfg.bind);
+            lanOrigin=cfg.origin;
+          }
+        }catch(error){
+          lan?.close();lan=null;lanOrigin='';
+          lanProblem='LAN приостановлен. '+error.message;
+        }
+        systemControl={
+          info(){
+            const cutoff=Date.now()-5*60000;
+            for(const [ip,t] of clients)if(t<cutoff)clients.delete(ip);
+            return {protocol:1,...activity(db),active:!!lan?.listening,origin:lanOrigin,problem:lanProblem,
+              clients:[...clients].map(([ip,t])=>({ip,lastSeen:new Date(t).toISOString()}))};
+          },
+          async prepareStop(){
+            // The worker has gated new application requests before this is called.
+            let timeout;
+            try{
+              await Promise.race([Promise.all([srv,lan].filter(Boolean).map(s=>s.quiesce())),
+                new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Есть незавершённые запросы. Повторите после окончания операций.')),12000)})]);
+              ensureClosed(activity(db));
+            }finally{clearTimeout(timeout)}
+          }
+        };
       }
       console.log('РестоВектор · '+origin);
       if(setupToken)console.log('Код для владельца находится в файле '+setupFile);

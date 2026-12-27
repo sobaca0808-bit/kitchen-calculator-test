@@ -59,7 +59,7 @@ async function body(req, maxSize) {
     problem(400, 'Ожидается объект.');
   return parsed;
 }
-export function createService(store, { origin, tls, setupToken, onSetup, system }) {
+export function createService(store, { origin, tls, setupToken, onSetup, system, peerAllowed, onClient }) {
   const { db } = store,
     url = new URL(origin);
   if (
@@ -140,6 +140,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
     );
     try {
+      if (peerAllowed && !peerAllowed(req.socket.remoteAddress)) problem(403, 'Подключение разрешено только из выбранной локальной подсети.');
       if (req.headers.host !== url.host) problem(403, 'Адрес сервера не совпадает.');
       const u = new URL(req.url, origin),
         route = u.pathname;
@@ -255,6 +256,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
         return send({ ok: true });
       }
       const a = actor(sk, dk);
+      onClient?.(req.socket.remoteAddress);
       if (a.device)
         db.prepare(
           'UPDATE devices SET seen=?,version=coalesce(?,version) WHERE id=? AND seen<?',
@@ -431,6 +433,7 @@ export function createService(store, { origin, tls, setupToken, onSetup, system 
     task.finally(()=>pending.delete(task));
   }
   const server = tls ? https.createServer(tls, track) : http.createServer(track);
+  server.quiesce=()=>Promise.allSettled([...pending]);
   server.drain=async()=>{
     // Browsers may hold speculative TCP connections that have never sent a request.
     const closed=new Promise(resolve=>server.close(resolve));
