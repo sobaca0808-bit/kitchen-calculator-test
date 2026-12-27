@@ -79,27 +79,23 @@ export function freePort(c) {
     );
   });
 }
-export async function command(root, verb) {
+// The local control socket already uses a per-process secret in the protected root.
+export async function controlRequest(root, verb) {
   let state;
-  try {
-    state = json(ctrl(root));
-  } catch {
-    return false;
-  }
+  try { state = json(ctrl(root)); } catch { return ''; }
   return new Promise((resolve) => {
     const socket = net.connect(state.port, '127.0.0.1');
     let data = '';
-    socket.setTimeout(1200);
+    socket.setTimeout(18000);
     socket.on('connect', () => socket.end(JSON.stringify({ key: state.key, verb })));
-    socket.on('data', (b) => (data += b));
-    socket.on('end', () => resolve(data === 'ok'));
-    socket.on('error', () => resolve(false));
-    socket.on('timeout', () => {
-      socket.destroy();
-      resolve(false);
-    });
+    socket.on('data', (b) => { data += b; if(data.length>65536)socket.destroy(); });
+    socket.on('end', () => resolve(data));
+    socket.on('close', () => resolve(''));
+    socket.on('error', () => resolve(''));
+    socket.on('timeout', () => {socket.destroy();resolve('');});
   });
 }
+export async function command(root, verb) { return (await controlRequest(root,verb))==='ok'; }
 export async function stop(root, c) {
   if (!(await command(root, 'stop'))) {
     await freePort(c);

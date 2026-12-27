@@ -24,12 +24,12 @@ def stage(target):
                    'licensing/node_modules','licensing/web','licensing/sdk'):
         shutil.copytree(ROOT/folder,target/folder,ignore=shutil.ignore_patterns('.package-lock.json'))
     for file in ('system-kit/launch.mjs','system-kit/lan.mjs','system-kit/system.mjs',
-                 'dispatcher/win/private-dir.ps1','dispatcher/win/dispatcher.ico'):
+                 'dispatcher/win/private-dir.ps1','dispatcher/win/firewall.ps1','dispatcher/win/dispatcher.ico'):
         (target/file).parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/file,target/file)
     for file in (ROOT/'licensing').glob('*.mjs'):
         shutil.copy2(file,target/'licensing'/file.name)
-    build={'product':'СИНТЕЗ МЕРЫ','version':'1.0.0','commit':sha,'schema':6,'hotfix':1,
+    build={'product':'СИНТЕЗ МЕРЫ','version':'1.0.0','commit':sha,'schema':6,'hotfix':2,'lanPreview':True,
            'node':'24.22.3','licenseEnvironment':'test','equipment':'training'}
     for dest in ['build.json','licensing/build-info.json']:
         (target/dest).write_text(json.dumps(build,ensure_ascii=False),encoding='utf-8')
@@ -60,7 +60,7 @@ def main():
         shutil.copy2(args.node_license,kit/'LICENSE-Node.txt')
         shutil.copy2(args.launcher,kit/'Sintez-Mery.exe')
         args.out.mkdir(parents=True,exist_ok=True)
-        out=args.out/('Sintez-Mery-1.0-Hotfix-1-win-x64-'+sha[:12]+'.zip')
+        out=args.out/('Sintez-Mery-1.0-Hotfix-2-LAN-preview-win-x64-'+sha[:12]+'.zip')
         with zipfile.ZipFile(out,'x',zipfile.ZIP_DEFLATED) as z:
             for file in sorted(kit.rglob('*')):
                 if file.is_file(): z.write(file,file.relative_to(kit))

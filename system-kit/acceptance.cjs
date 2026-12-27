@@ -114,21 +114,34 @@ const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_pro
     const snapshot=await rpc(p,'backups',{operation:randomUUID(),revision:(await rpc(p,'me')).revision});
     assert.ok(fs.existsSync(path.join(root,'Backups',snapshot.id+'.sqlite')));
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),meta.storage_names.book),old);
-    launch('stop');
-    let lan,cert;
+    let lan,cert,caFingerprint;
     if(process.env.SM_TEST_LAN==='1'){
-      const ip=Object.values(os.networkInterfaces()).flat().find(a=>a.family==='IPv4' && !a.internal)?.address;
-      assert.ok(ip,'LAN test requires a non-loopback IPv4 adapter');
-      cert=path.join(root,'acceptance.pem');
-      const key=path.join(root,'acceptance-key.pem');
-      execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-sha256','-nodes','-days','1',
-        '-subj','/CN=Acceptance','-addext','subjectAltName=IP:'+ip,'-keyout',key,'-out',cert],{stdio:'ignore'});
-      lan=launch('lan',cert,key);
-    }
+      const state=JSON.parse(launch('lan-status'));
+      const adapter=state.adapters.find(a=>a.candidate);
+      assert.ok(adapter,'LAN test requires a private non-VPN IPv4 adapter');
+      const {DatabaseSync}=require('node:sqlite');
+      const db=new DatabaseSync(path.join(root,'Data','core.sqlite'));
+      const shift=randomUUID();
+      try{
+        const e=db.prepare('SELECT id,station FROM employees WHERE station IS NOT NULL LIMIT 1').get();
+        assert.ok(e);
+        db.prepare('INSERT INTO shifts VALUES(?,?,?,?,NULL)').run(shift,e.id,e.station,Math.floor(Date.now()/1000));
+        assert.throws(()=>launch('lan-auto',adapter.ip),/открытых смен/);
+        assert.equal(JSON.parse(launch('lan-status')).active,false);
+      }finally{
+        db.prepare('DELETE FROM shifts WHERE id=?').run(shift);db.close();
+      }
+      const enabled=JSON.parse(launch('lan-auto',adapter.ip));
+      assert.ok(enabled.active,JSON.stringify(enabled));assert.ok(enabled.ca.der);assert.equal(enabled.qr.length,29);
+      lan=new URL(enabled.url).origin;caFingerprint=enabled.ca.fingerprint;
+      cert=new (require('node:crypto').X509Certificate)(Buffer.from(enabled.ca.der,'base64')).toString();
+      assert.equal(JSON.parse(launch('lan-diagnose')).httpsState,'Подтверждён сервер с доверенным сертификатом');
+      console.log('PASS safe open-shift refusal, automatic certificate, QR and diagnostics');
+    }else launch('stop');
     assert.equal(launch('open'),url);
     if(lan){
       // Client trust is scoped to this temporary certificate. No system trust changes.
-      const https=require('node:https'),ca=fs.readFileSync(cert);
+      const https=require('node:https'),ca=cert;
       async function viaLan(route,body,cookie){
         return new Promise((ok,fail)=>{
           const req=https.request(lan+'/api/v1/'+route,{ca,method:body?'POST':'GET',headers:{
@@ -145,6 +158,15 @@ const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_pro
         const login=await viaLan('login',{login:'owner',secret:password},device.cookies[0].split(';')[0]);
         assert.equal(login.status,200);assert.match(login.cookies[0],/__Host-rv_session=.*Secure/);
         const result=await viaLan('management',null,login.cookies[0].split(';')[0]);assert.equal(result.data.gross,40000);
+        const second=await viaLan('status');const staff=await viaLan('login',{login:'waiter',secret:password},second.cookies[0].split(';')[0]);assert.equal(staff.status,200);
+        const parallel=await Promise.all([viaLan('me',null,staff.cookies[0].split(';')[0]),viaLan('management',null,login.cookies[0].split(';')[0])]);
+        assert.equal(parallel[0].status,200);assert.equal(parallel[1].data.gross,40000);
+        assert.ok(JSON.parse(launch('lan-status')).clients.length>=1);
+        launch('stop');assert.equal(launch('open'),url);
+        const restarted=JSON.parse(launch('lan-status'));assert.ok(restarted.active);assert.equal(restarted.ca.fingerprint,caFingerprint);assert.equal(new URL(restarted.url).origin,lan);
+        const preserved=await viaLan('management',null,login.cookies[0].split(';')[0]);assert.equal(preserved.data.gross,40000);
+        assert.equal(JSON.parse(launch('lan-off')).active,false);
+        assert.equal(JSON.parse(launch('lan-status')).enabled,false);
         console.log('PASS trusted HTTPS login and persisted sale over the non-loopback LAN adapter');
       }
     }

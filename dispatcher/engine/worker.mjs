@@ -23,18 +23,35 @@ for (const type of [http.Server, https.Server]) {
     return emit.call(this, name, ...args);
   };
 }
-const control = net.createServer((socket) => {
-  socket.setTimeout(1000, () => socket.destroy());
+let integrated = null;
+const control = net.createServer({allowHalfOpen:true},(socket) => {
+  socket.setTimeout(18000, () => socket.destroy());
   let input = '';
   socket.on('error', () => {});
   socket.on('data', (b) => {
     input += b;
     if (input.length > 300) socket.destroy();
   });
-  socket.on('end', () => {
+  socket.on('end', async () => {
     try {
       const q = JSON.parse(input);
       if (q.key !== key) return socket.end();
+      if(q.verb==='lan-info'){
+        return socket.end(integrated ? JSON.stringify(integrated.info()) : '');
+      }
+      if(q.verb==='lan-stop'){
+        if(!integrated || stopping)return socket.end(JSON.stringify({ok:false,error:'Сетевой режим недоступен.'}));
+        gated=true;
+        try{
+          await integrated.prepareStop();
+          stopping=true;
+          socket.end(JSON.stringify({ok:true}));
+          control.unref();
+          process.emit('SIGTERM');
+        }catch(e){gated=false;socket.end(JSON.stringify({ok:false,error:e.message}));}
+        return;
+      }
+      if (!['ping','open','stop'].includes(q.verb))return socket.end();
       if (q.verb === 'open') gated = false;
       socket.end('ok');
       if (q.verb === 'stop' && !stopping) {
@@ -49,7 +66,8 @@ const control = net.createServer((socket) => {
   });
 });
 process.argv = [process.execPath, path.join(process.env.SM_PROGRAM, profile.entry), 'serve'];
-await import(pathToFileURL(path.join(process.env.SM_PROGRAM, profile.entry)).href);
+const entry=await import(pathToFileURL(path.join(process.env.SM_PROGRAM, profile.entry)).href);
+integrated=entry.systemControl||null;
 if (!process.exitCode)
   control.listen(0, '127.0.0.1', () => atomic(ctrl(root), { port: control.address().port, key }));
 // The integrated host uses the restaurant scheduler in start.mjs.
