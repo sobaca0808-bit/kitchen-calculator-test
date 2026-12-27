@@ -53,7 +53,7 @@ test('QR dimensions and deterministic reference vector',()=>{
   const rows=lanQR('https://192.168.0.225:8787/business/');
   assert.equal(rows.length,29);assert(rows.every(r=>/^[01]{29}$/.test(r)));
   // SHA256 of matrix cross-checked against ReportLab QR version 3-L mask 0.
-  assert.equal(rows.join('\n'),fs.readFileSync(new URL('./lan-qr-reference.txt',import.meta.url),'utf8').trim());
+  assert.deepEqual(rows,fs.readFileSync(new URL('./lan-qr-reference.txt',import.meta.url),'utf8').trim().split(/\r?\n/));
   assert.throws(()=>lanQR('https://example.com/business/?secret=1'));
 });
 test('open shifts and orders gate changes, closed state permits',()=>{
